@@ -12,6 +12,11 @@ Il n'a que son téléphone (Samsung Galaxy S25 Ultra) : tout est construit par G
 - Sons : `modele/Son.kt` (réglages + câbles en texte), `Presets.kt` (usine et utilisateur, `presets.txt`), `Enregistreur.kt` + `modele/Wav.kt` (WAV stéréo 24 bits dans Musique/2600), `ui/Fenetres.kt`.
 - MIDI : `modele/Midi.kt` (décodage), `ClaviersMidi.kt` (appareils USB, connexion automatique).
 - `tests-moteur/presets.py` traduit les presets d'usine en C++ pour vérifier leur niveau ; à réutiliser pour le plugin MPC.
+- Plugin MPC dans `mpc/` (SDK officiel d'Akai, `mpc/construire.sh`, sortie `2600-mpc.zip`) :
+  https://github.com/Ankool29/arp2600/releases/download/latest/2600-mpc.zip
+  Il partage le moteur, les noms (`preparer.py` lit le Kotlin) et les presets. Un câble est un paramètre à choix.
+  **Depuis sa publication : ne jamais changer son `uid`, ni l'ordre, les identifiants ou le nombre des réglages, entrées et sorties.** Un ajout à la fin décale déjà les paramètres suivants du plugin : prévoir alors une place après DEBRANCHER TOUT.
+  Le moteur y tourne à 2 fois la fréquence (`A26_SUR=2`), environ le double de la charge de Lyra9.
 - Tests : `tests-moteur/lancer.sh` (g++), `ReglagesTest`, `CaptureTest` (écrans dans l'artefact « rapports-tests »).
 - APK : https://github.com/Ankool29/arp2600/releases/download/latest/2600.apk
 - Ne jamais changer `app/debug.keystore`. Réglages, sorties et entrées : ajouter seulement à la fin.

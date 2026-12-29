@@ -186,6 +186,17 @@ public:
             }
         }
     }
+    /** Deux canaux séparés, sans enregistrement : pour le plugin MPC. */
+    void rendreSepare(float* g, float* d, int n, float freq) {
+        if (freq != fs) preparer(freq);
+        while (n > 0) {
+            const int k = std::min(n, BLOC);
+            bloc(g, d, k, nullptr);
+            g += k;
+            d += k;
+            n -= k;
+        }
+    }
     /** Dernière tension d'une prise, pour les tests. */
     float prise(int s) const { return o[s]; }
 
@@ -200,13 +211,16 @@ private:
         hpMic = 1.f - std::exp(-6.2832f * 30.f / fs);
         kSuivi = 1.f - std::exp(-6.2832f * 18.f / fs);
         hpRev = 1.f - std::exp(-6.2832f * 90.f / fs);
-        ressorts[0].preparer(fs, .0331f, .90f);
-        ressorts[1].preparer(fs, .0412f, .88f);
+        ressorts.preparer(fs);
     }
 
     void reglages() {
         for (int i = 0; i < NB; ++i) p[i] += (cible[i].load(std::memory_order_relaxed) - p[i]) * .06f;
         for (int i = 0; i < NB_ENTREES; ++i) { brut[i] = source[i].load(std::memory_order_relaxed); src[i] = brut[i] & (CABLE - 1); }
+        bool rev = cible[REV_L].load(std::memory_order_relaxed) > 0.f || cible[REV_R].load(std::memory_order_relaxed) > 0.f || p[REV_L] > .001f || p[REV_R] > .001f;
+        for (int i = 0; i < NB_ENTREES; ++i) rev |= src[i] == S_REVERB;
+        if (revUtile && !rev) { ressorts.vider(); o[S_REVERB] = lpRev1 = lpRev2 = 0.f; }
+        revUtile = rev;
         static const int F[3] = {V1_FREQ, V2_FREQ, V3_FREQ}, L[3] = {V1_LF, V2_LF, V3_LF}, K[3] = {E_V1_KBD, E_V2_KBD, E_V3_KBD};
         for (int i = 0; i < 3; ++i) {
             const bool lf = cible[L[i]].load(std::memory_order_relaxed) > .5f;
@@ -297,14 +311,17 @@ private:
     /** Clavier, horloge, bruit et enveloppes : une fois par échantillon de sortie. */
     void commande() {
         // Réverbe : bande étroite, calculée à la fréquence de sortie sur la moyenne des échantillons fins
+        // et seulement si on l'entend : c'est près de la moitié du calcul
         const float r = versRev * (1.f / SUR);
         versRev = 0.f;
+        if (revUtile) {
         dcRev += (r - dcRev) * hpRev;
         const float x0 = 8.f * tanhr((r - dcRev) * .125f);
-        const float brutR = ressorts[0].pas(x0) + ressorts[1].pas(x0);
+        const float brutR = ressorts.pas(x0);
         lpRev1 += (brutR - lpRev1) * .45f;
         lpRev2 += (lpRev1 - lpRev2) * .45f;
         o[S_REVERB] = borne(lpRev2 * .7f);
+        }
         // Suiveur : redressé puis lissé ; 1 V de crête donne environ 5 V
         suivi1 += (std::fabs(in(E_ENVF)) * p[ENV_L] * 7.85f - suivi1) * kSuivi;
         suivi2 += (suivi1 - suivi2) * kSuivi;
@@ -406,7 +423,7 @@ private:
         constexpr float LIM = 24.f, GAIN = 1.4f;
         dcF += (x - dcF) * hpDc;
         x = (x - dcF) * .8f + 1e-5f;
-        const float w = 3.14159265f * std::min(exp2r(octaves), limiteF) * invSur, w2 = w * w;
+        const float w = 3.14159265f * std::min(exp2r(octaves), std::min(limiteF, .3f / invSur)) * invSur, w2 = w * w;
         const float g = w * (1.f + w2 * (.3333333f + w2 * (.1333333f + w2 * .0539683f)));  // tangente
         const float G = g / (1.f + g), H = 1.f / (1.f + g);
         const float S = H * (((s[0] * G + s[1]) * G + s[2]) * G + s[3]);
@@ -427,7 +444,8 @@ private:
     static constexpr int CABLE = 128;  // marque un câble posé par l'utilisateur
     uint8_t src[NB_ENTREES] = {}, brut[NB_ENTREES] = {};
     float fir[PRISES], tampon[PRISES + BLOC * SUR + 4] = {}, tamponD[PRISES + BLOC * SUR + 4] = {};
-    Ressort ressorts[2];
+    Ressorts ressorts;
+    bool revUtile = false;
     float micro = 0.f, dcMic = 0.f, hpMic = 0.f, gMic = 0.f, kSuivi = 0.f, suivi1 = 0.f, suivi2 = 0.f;
     float versRev = 0.f, dcRev = 0.f, hpRev = 0.f, lpRev1 = 0.f, lpRev2 = 0.f, panG = 1.f, panD = 1.f, limiteF = 35000.f;
     bool tardif = false;

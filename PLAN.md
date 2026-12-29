@@ -9,8 +9,9 @@
 4. Réverbe à ressort et stéréo (PAN), entrée micro (préampli, suiveur d'enveloppe), filtre 4072 (écrite, à tester)
 5. Imperfections analogiques, presets, enregistrement WAV, MIDI (écrite, à tester)
    MIDI : notes, molette de hauteur (2 demi-tons), pédale. Pas d'horloge ni de molette de modulation.
-6. Plugin MPC One+ (demandé le 29/12/2026) : à faire quand les réglages sont figés, car leur ordre ne pourra plus changer ensuite.
-   Reprendre `mpc/` de Lyra9. MPC One+ : Cortex-A17 32 bits, mesurer la charge ; `A26_SUR=2` divise le calcul par deux.
+6. Plugin MPC One+ (écrit, à tester sur la MPC). Cinq écrans de curseurs et trois de câbles (F6, plusieurs appuis).
+   Leçons de Lyra9 suivies : plusieurs écrans aérés, bandes d'images à la taille exacte, jamais `"image": ""` dans un widget Image.
+   Pas de micro. Charge réelle sur la One+ inconnue : si le son craque, baisser d'abord la réverbe à zéro, puis envisager un moteur plus léger.
 
 ## Faits retenus (manuel Korg 2600 M, manuel de service ARP, étude KTH 2023 sur un clone Behringer)
 - VCO : 10 Hz à 10 kHz, ou 0,03 à 30 Hz en LF. 1 V/octave. Pulse 10 à 90 %.

@@ -59,10 +59,23 @@ jobs:
             app/build/reports/tests
             app/build/captures
 
+      - name: Plugin MPC (SDK officiel d'Akai)
+        run: |
+          python3 -m venv /tmp/outils && /tmp/outils/bin/pip install -q pillow ziglang==0.17.1
+          export ZIG=/tmp/outils/bin/python PATH=/tmp/outils/bin:$PATH
+          sh mpc/construire.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-mpc
+          path: |
+            2600-mpc.zip
+            mpc/.sdk/plugins/Synthe2600/build/preview/TUI-*.png
+
       - name: Publication (lien stable « latest »)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest 2600.apk --title "Dernière version (${GITHUB_SHA::7})" --notes "2600.apk : app Android. Construit automatiquement à chaque mise à jour."
+          gh release create latest 2600.apk 2600-mpc.zip --title "Dernière version (${GITHUB_SHA::7})" --notes "2600.apk : app Android. 2600-mpc.zip : plugin pour MPC (OS 3.10.1 ou plus). Construit automatiquement à chaque mise à jour."
