@@ -9,8 +9,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.ankool29.synthe2600.modele.Entree
+import com.ankool29.synthe2600.modele.Prise
 import com.ankool29.synthe2600.modele.Reglage
+import com.ankool29.synthe2600.modele.Sortie
 import com.ankool29.synthe2600.ui.Instrument
+import com.ankool29.synthe2600.ui.PlanPrises
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -72,5 +76,48 @@ class CaptureTest {
         assertEquals(Reglage.F_FREQ.depart, etat[Reglage.F_FREQ])
         assertEquals(0f, etat[Reglage.V1_LF])
         assertEquals(false, hold)
+    }
+
+    @Test fun cables() {
+        val etat = Etat(null, { _, _ -> })
+        ecran.setContent { Instrument(etat, { _, _ -> }, {}) }
+        // Dans la façade : une sortie, puis une entrée
+        ecran.onNodeWithContentDescription("Sortie VCO 1 SAW").performClick()
+        capturer("4-choisie")
+        ecran.onNodeWithContentDescription("Entrée VCO 2 · S/H").performClick()
+        assertEquals(Sortie.V1_SAW, etat.cables[Entree.V2_SH])
+        ecran.onNodeWithContentDescription("Voir toutes les prises").performClick()
+
+        val vue = ecran.onNodeWithContentDescription("Toutes les prises")
+        fun glisser(a: Prise, b: Prise?) = vue.performTouchInput {
+            val p = PlanPrises(width.toFloat(), height.toFloat(), density)
+            val d = p.prises.getValue(a)
+            val f = b?.let { p.prises.getValue(it) } ?: Offset(d.x, d.y + 45 * density)
+            down(d); repeat(5) { moveTo(d + (f - d) * ((it + 1) / 5f)) }; up()
+        }
+        fun toucher(a: Prise) = vue.performTouchInput { click(PlanPrises(width.toFloat(), height.toFloat(), density).prises.getValue(a)) }
+        glisser(Sortie.NOISE, Entree.F_V1)
+        glisser(Entree.M_VCF, Sortie.RING)
+        toucher(Sortie.RIEN); toucher(Entree.F_KBD)
+        toucher(Sortie.V2_TRI); toucher(Entree.V3_FM)
+        assertEquals(mapOf(Entree.V2_SH to Sortie.V1_SAW, Entree.F_V1 to Sortie.NOISE, Entree.M_VCF to Sortie.RING, Entree.F_KBD to Sortie.RIEN, Entree.V3_FM to Sortie.V2_TRI), etat.cables.toMap())
+        capturer("5-cables")
+        glisser(Entree.F_V1, Entree.F_V2) // déplacé
+        glisser(Entree.M_VCF, null) // arraché
+        assertEquals(Sortie.NOISE, etat.cables[Entree.F_V2])
+        assertEquals(setOf(Entree.V2_SH, Entree.F_V2, Entree.F_KBD, Entree.V3_FM), etat.cables.keys.toSet())
+        ecran.onNodeWithContentDescription("Niveau de l'entrée").performTouchInput { click(Offset(width * .75f, centerY)) }
+        assertTrue(etat[Reglage.F_V2] in .7f.. .8f)
+        toucher(Entree.V3_FM)
+        capturer("6-debrancher")
+        ecran.onNodeWithContentDescription("Débrancher").performClick()
+        assertTrue(Entree.V3_FM !in etat.cables)
+        ecran.onNodeWithContentDescription("Revenir à la façade").performClick()
+        capturer("7-facade")
+        // Chaque prise a sa place, dans l'écran et sans chevauchement
+        val p = PlanPrises(2460f, 1000f, 3f)
+        assertEquals(Entree.entries.size + Sortie.entries.size, p.prises.size)
+        assertTrue(p.pas / 3 > 42)
+        for ((prise, o) in p.prises) assertEquals(prise, p.priseSous(o))
     }
 }

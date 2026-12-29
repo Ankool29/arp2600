@@ -34,13 +34,13 @@ inline const float* defauts() {
 }
 
 // Prises de sortie et d'entrée. Les câbles enregistrés en dépendront : ajouter seulement à la fin.
-enum Sortie { S_RIEN, S_KBD, S_V1_SAW, S_V1_SQR, S_V2_TRI, S_V2_SAW, S_V2_PULSE, S_V2_SINE, S_V3_SAW, S_V3_PULSE, S_VCF, S_ADSR, S_AR, S_VCA, S_RING, S_NOISE, S_SH, S_CLOCK, NB_SORTIES };
+enum Sortie { S_RIEN, S_KBD, S_V1_SAW, S_V1_SQR, S_V2_TRI, S_V2_SAW, S_V2_PULSE, S_V2_SINE, S_V3_SAW, S_V3_PULSE, S_VCF, S_ADSR, S_AR, S_VCA, S_RING, S_NOISE, S_SH, S_CLOCK, S_GATE, S_TRIG, NB_SORTIES };
 enum Entree {
     E_V1_KBD, E_V1_SH, E_V1_ADSR, E_V1_FM,
     E_V2_KBD, E_V2_SH, E_V2_ADSR, E_V2_FM, E_V2_PWM,
     E_V3_KBD, E_V3_NOISE, E_V3_ADSR, E_V3_FM,
     E_F_RING, E_F_V1, E_F_V2, E_F_V3, E_F_NOISE, E_F_KBD, E_F_ADSR, E_F_LFO,
-    E_A_VCF, E_A_RING, E_A_AR, E_A_ADSR, E_M_VCF, E_M_VCA, E_R_V1, E_R_V2, E_SH, NB_ENTREES
+    E_A_VCF, E_A_RING, E_A_AR, E_A_ADSR, E_M_VCF, E_M_VCA, E_R_V1, E_R_V2, E_SH, E_GATE, E_CLOCK, NB_ENTREES
 };
 /** Liaisons internes, d'après le manuel. */
 inline const uint8_t* usine() {
@@ -49,7 +49,7 @@ inline const uint8_t* usine() {
         S_KBD, S_SH, S_ADSR, S_V1_SQR, S_NOISE,
         S_KBD, S_NOISE, S_ADSR, S_V2_SINE,
         S_RING, S_V1_SQR, S_V2_PULSE, S_V3_SAW, S_NOISE, S_KBD, S_ADSR, S_V2_SINE,
-        S_VCF, S_RING, S_AR, S_ADSR, S_VCF, S_VCA, S_V1_SAW, S_V2_SINE, S_NOISE};
+        S_VCF, S_RING, S_AR, S_ADSR, S_VCF, S_VCA, S_V1_SAW, S_V2_SINE, S_NOISE, S_CLOCK, S_RIEN};
     return u;
 }
 
@@ -125,7 +125,7 @@ public:
     // --- Appelés depuis l'interface ---
     void param(int i, float x) { if (i >= 0 && i < NB) cible[i].store(std::min(1.f, std::max(0.f, x)), std::memory_order_relaxed); }
     /** Branche la sortie [s] dans l'entrée [e] ; s < 0 : câble retiré, la liaison d'usine revient. */
-    void cable(int e, int s) { if (e >= 0 && e < NB_ENTREES && s < NB_SORTIES) source[e].store((uint8_t)(s < 0 ? usine()[e] : s), std::memory_order_relaxed); }
+    void cable(int e, int s) { if (e >= 0 && e < NB_ENTREES && s < NB_SORTIES) source[e].store((uint8_t)(s < 0 ? usine()[e] : s | CABLE), std::memory_order_relaxed); }
 
     // --- Fil audio ---
     void rendreMono(float* g, int n, float freq) {
@@ -162,13 +162,13 @@ private:
 
     void reglages() {
         for (int i = 0; i < NB; ++i) p[i] += (cible[i].load(std::memory_order_relaxed) - p[i]) * .06f;
-        for (int i = 0; i < NB_ENTREES; ++i) src[i] = source[i].load(std::memory_order_relaxed);
+        for (int i = 0; i < NB_ENTREES; ++i) { brut[i] = source[i].load(std::memory_order_relaxed); src[i] = brut[i] & (CABLE - 1); }
         static const int F[3] = {V1_FREQ, V2_FREQ, V3_FREQ}, L[3] = {V1_LF, V2_LF, V3_LF}, K[3] = {E_V1_KBD, E_V2_KBD, E_V3_KBD};
         for (int i = 0; i < 3; ++i) {
             const bool lf = cible[L[i]].load(std::memory_order_relaxed) > .5f;
-            // Audio : 10 Hz à 10 kHz. LF : 0,03 à 30 Hz, et le clavier ne commande plus la hauteur.
+            // Audio : 10 Hz à 10 kHz. LF : 0,03 à 30 Hz, et le clavier ne commande plus la hauteur, sauf si un câble l'y relie.
             base[i] = (lf ? -5.05889f + 9.96578f * p[F[i]] : 3.321928f + 10.f * p[F[i]]) + (p[F[i] + 1] - .5f) * .5f;
-            if (lf && src[K[i]] == S_KBD) src[K[i]] = S_RIEN;
+            if (lf && brut[K[i]] == S_KBD) src[K[i]] = S_RIEN;
         }
         for (int i = 0; i < NB; ++i) q[i] = carre(p[i]);  // course des atténuateurs, plus fine en bas
         for (int e : {V1_SH, V1_ADSR, V1_FM, V2_SH, V2_ADSR, V2_FM, V3_NOISE, V3_ADSR, V3_FM, F_RING, F_V1, F_V2, F_V3, F_NOISE, F_ADSR, F_LFO, A_VCF, A_RING, M_VCF, M_VCA, R_V1, R_V2, N_LEVEL, SH_LEVEL})
@@ -227,18 +227,25 @@ private:
         rose += (blanc - rose) * kBruit;
         o[S_NOISE] = std::min(10.f, std::max(-10.f, rose * gBruit * 1.7f));
         phClock += dtClock;
-        bool top = false;
-        if (phClock >= 1.f) {
-            phClock -= 1.f;
-            top = true;
+        const bool tour = phClock >= 1.f;
+        if (tour) phClock -= 1.f;
+        const float ext = in(E_CLOCK);
+        const bool haut = ext > (extHaut ? .5f : 1.5f), front = haut && !extHaut;
+        extHaut = haut;
+        if (src[E_CLOCK] == S_RIEN ? tour : front) {
             const float x = in(E_SH);
             o[S_SH] = std::min(10.f, std::max(-10.f, x * q[SH_LEVEL] * 1.5f));
         }
         o[S_CLOCK] = phClock < .5f ? 10.f : 0.f;
         if (bref > 0) --bref;
-        const bool porte = gateSh ? phClock < .5f : porteKbd || bref > 0;
+        const bool touche = porteKbd || bref > 0;
+        if (frappe) trig = (int)(.005f * fs);
+        o[S_GATE] = touche ? 10.f : 0.f;
+        o[S_TRIG] = trig > 0 ? 10.f : 0.f;
+        if (trig > 0) --trig;
+        const bool porte = gateSh ? in(E_GATE) > (portePrec ? .5f : 1.5f) : touche;
         adsr.porte = ar.porte = porte;
-        const bool coup = gateSh ? top : frappe;
+        const bool coup = !gateSh && frappe;
         frappe = false;
         if (coup || (porte && !portePrec)) { adsr.declencher(); if (!portePrec) ar.declencher(); }
         portePrec = porte;
@@ -312,7 +319,8 @@ private:
     std::atomic<float> cible[NB];
     std::atomic<uint8_t> source[NB_ENTREES];
     float p[NB], q[NB] = {}, o[NB_SORTIES] = {}, base[3] = {}, s[4] = {};
-    uint8_t src[NB_ENTREES] = {};
+    static constexpr int CABLE = 128;  // marque un câble posé par l'utilisateur
+    uint8_t src[NB_ENTREES] = {}, brut[NB_ENTREES] = {};
     float fir[PRISES], tampon[PRISES + BLOC * SUR + 4] = {};
     Vco v1, v2, v3;
     Enveloppe adsr, ar;
@@ -320,7 +328,8 @@ private:
     float baseF = 0.f, resonance = 0.f, kbd = 0.f, noteV = 0.f, glisse = 1.f, volume = 0.f;
     float phClock = 0.f, dtClock = 0.f, rose = 0.f, kBruit = 1.f, gBruit = 0.f;
     uint32_t graine = 2600, coupsVus = 0;
-    int bref = 0;
+    int bref = 0, trig = 0;
+    bool extHaut = false;
     bool ringDc = false, gateSh = false, porteKbd = false, portePrec = false, frappe = false, jouait = false;
 };
 }  // namespace a26

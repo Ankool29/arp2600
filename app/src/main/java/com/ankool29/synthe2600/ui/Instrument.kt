@@ -1,8 +1,12 @@
 package com.ankool29.synthe2600.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
@@ -41,8 +49,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ankool29.synthe2600.Etat
+import com.ankool29.synthe2600.modele.Entree
 import com.ankool29.synthe2600.modele.Module
 import com.ankool29.synthe2600.modele.Reglage
+import com.ankool29.synthe2600.modele.Sortie
 import kotlinx.coroutines.launch
 
 val Fond = Color(0xFF17191C)
@@ -76,8 +86,24 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
     var octave by remember { mutableIntStateOf(48) }
     var hold by remember { mutableStateOf(false) }
 
+    var cables by remember { mutableStateOf(false) }
+    val prises = remember { PlacesPrises() }
+    fun garder(oui: Boolean) { hold = oui; maintenir(oui) }
+
     Column(Modifier.fillMaxSize().background(Fond).displayCutoutPadding().padding(horizontal = 6.dp)) {
+        if (cables) {
+            BackHandler { cables = false }
+            BarreCables(etat, hold, retour = { cables = false }) {
+                val oui = !hold
+                garder(oui)
+                // Pas de clavier dans cette vue : HOLD joue lui-même une note
+                if (oui) { note(octave, true); note(octave, false) }
+            }
+            VueCables(etat, ouvrir = { m -> cables = false; portee.launch { defile.scrollTo(places[m.ordinal]) } }, Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp))
+            return@Column
+        }
         Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Bouton("CÂBLES", "Voir toutes les prises", Modifier.width(62.dp).fillMaxHeight()) { cables = true }
             for (m in Module.entries) {
                 // En couleur : le module est visible à l'écran
                 val visible by remember(m) { derivedStateOf { val g = places[m.ordinal]; largeur > 0 && g + 40 > defile.value && g + 120 < defile.value + largeur } }
@@ -87,41 +113,94 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
                     contentAlignment = Alignment.Center,
                 ) { Texte(m.court, couleur = if (visible) Color(m.couleur) else Gris, taille = 10.sp, gras = true) }
             }
-            Affichage(etat, Modifier.width(150.dp).fillMaxHeight())
-            Bouton("INIT", "Revenir au son de départ", Modifier.width(44.dp).fillMaxHeight()) {
+            val branchee = (etat.choisie as? Entree)?.takeIf { it in etat.cables }
+            if (branchee != null) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(140.dp).fillMaxHeight(), actif = true) { etat.debrancher(branchee) }
+            else Affichage(etat, Modifier.width(140.dp).fillMaxHeight())
+            Bouton("INIT", "Revenir au son de départ", Modifier.width(40.dp).fillMaxHeight()) {
                 etat.initialiser()
-                hold = false
-                maintenir(false)
+                garder(false)
             }
         }
-        Row(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { largeur = it.size.width }.horizontalScroll(defile), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (m in Module.entries) Panneau(m, etat, Modifier.onGloballyPositioned { places[m.ordinal] = it.positionInParent().x.toInt() })
+        Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { largeur = it.size.width }.horizontalScroll(defile)) {
+            Row(
+                Modifier.fillMaxHeight().onGloballyPositioned { prises.planche = it }.drawWithContent {
+                    drawContent()
+                    for ((e, s) in etat.cables) {
+                        val a = prises.centre(s) ?: continue
+                        val b = prises.centre(e) ?: continue
+                        dessinerCable(a, b, couleurCable(e), 9.5.dp.toPx(), 12.dp.toPx(), .6f)
+                    }
+                },
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                for (m in Module.entries) Panneau(m, etat, prises, Modifier.onGloballyPositioned { places[m.ordinal] = it.positionInParent().x.toInt() })
+            }
         }
-        Row(Modifier.fillMaxWidth().height(118.dp).padding(top = 5.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().height(112.dp).padding(top = 5.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.width(92.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Bouton("OCT −", "Octave plus bas", Modifier.weight(1f).fillMaxHeight()) { octave = (octave - 12).coerceAtLeast(12) }
                     Bouton("OCT +", "Octave plus haut", Modifier.weight(1f).fillMaxHeight()) { octave = (octave + 12).coerceAtMost(84) }
                 }
-                Bouton("HOLD", "Garder la note", Modifier.fillMaxWidth().weight(1f), actif = hold) {
-                    hold = !hold
-                    maintenir(hold)
-                }
+                Bouton("HOLD", "Garder la note", Modifier.fillMaxWidth().weight(1f), actif = hold) { garder(!hold) }
             }
             Clavier(octave, note, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
+/** Barre de la vue d'ensemble : ce qu'il faut faire, niveau de l'entrée touchée, débrancher. */
+@Composable
+private fun BarreCables(etat: Etat, hold: Boolean, retour: () -> Unit, garder: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(40.dp).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Bouton("‹ FAÇADE", "Revenir à la façade", Modifier.width(84.dp).fillMaxHeight(), action = retour)
+        val choisie = etat.choisie
+        val e = etat.entree
+        val message = when {
+            choisie is Sortie -> "Sortie ${choisie.court} : touche l'entrée à relier"
+            choisie is Entree && choisie in etat.cables -> "${choisie.but} reçoit ${etat.source(choisie).court}"
+            choisie is Entree -> "Entrée ${choisie.but} : touche la sortie à relier"
+            e != null && e in etat.cables -> "${etat.source(e).court}  →  ${e.but}"
+            else -> "Touche une sortie, puis une entrée"
+        }
+        Texte(message, Modifier.weight(1f), if (choisie != null) Ambre else Clair, 12.sp, gras = true, centre = false)
+        val niveau = e?.niveau
+        if (niveau != null) Niveau(etat, niveau, couleurCable(e), Modifier.width(230.dp).fillMaxHeight())
+        if (choisie is Entree && choisie in etat.cables) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(100.dp).fillMaxHeight(), actif = true) { etat.debrancher(choisie) }
+        Bouton("HOLD", "Garder la note", Modifier.width(60.dp).fillMaxHeight(), actif = hold, action = garder)
+    }
+}
+
+/** Le curseur de l'entrée, couché dans la barre : à zéro, le câble ne fait rien. */
+@Composable
+private fun Niveau(etat: Etat, r: Reglage, couleur: Color, modifier: Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF0E1012)).semantics { contentDescription = "Niveau de l'entrée" }.pointerInput(r) {
+            awaitEachGesture {
+                val d = awaitFirstDown()
+                fun regler(x: Float) { etat[r] = (x - 12.dp.toPx()) / (size.width - 24.dp.toPx()); etat.touche = r }
+                regler(d.position.x)
+                drag(d.id) { regler(it.position.x); it.consume() }
+            }
+        }.drawBehind { drawRect(couleur.copy(alpha = .4f), size = Size(12.dp.toPx() * (if (etat[r] > 0f) 1 else 0) + (size.width - 12.dp.toPx()) * etat[r], size.height)) },
+        contentAlignment = Alignment.Center,
+    ) { Texte(if (etat[r] < .005f) "NIVEAU 0 % : glisse pour monter" else "NIVEAU ${r.texte(etat[r])}", gras = true) }
+}
+
 /** Nom et valeur du dernier réglage touché. */
 @Composable
 private fun Affichage(etat: Etat, modifier: Modifier) {
     val r = etat.touche
+    val p = etat.choisie
     Column(modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF0E1012)).padding(horizontal = 6.dp), verticalArrangement = Arrangement.Center) {
-        if (r == null) Texte("Touche un curseur", Modifier.fillMaxWidth(), Gris, 10.sp)
+        if (p != null) {
+            Texte(if (p is Entree) p.but else "Sortie ${(p as Sortie).court}", Modifier.fillMaxWidth(), Ambre, 9.sp)
+            Texte(if (p is Entree) "→ touche une sortie" else "→ touche une entrée", Modifier.fillMaxWidth(), taille = 10.sp, gras = true)
+        } else if (r == null) Texte("Touche un curseur", Modifier.fillMaxWidth(), Gris, 10.sp)
         else {
             val m = Module.entries.first { r in it.reglages }
-            Texte("${m.court} · ${r.nom.replace("-\n", "").replace("\n", " ")}", Modifier.fillMaxWidth(), Color(m.couleur), 9.sp)
+            val nom = Entree.parReglage[r]?.takeIf { it.niveau == r }?.let { it.etiquette(etat.source(it)) } ?: r.nom
+            Texte("${m.court} · ${nom.replace("-\n", "").replace("\n", " ")}", Modifier.fillMaxWidth(), Color(m.couleur), 9.sp)
             Texte(r.texte(etat[r], etat.enLf(r)), Modifier.fillMaxWidth(), taille = 13.sp, gras = true)
         }
     }

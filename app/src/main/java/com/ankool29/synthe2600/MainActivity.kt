@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        etat = Etat(getSharedPreferences("reglages", MODE_PRIVATE), Moteur::param)
+        etat = Etat(getSharedPreferences("reglages", MODE_PRIVATE), Moteur::param, Moteur::cable)
         etat.toutEnvoyer()
         Moteur.maintenir(false)
         setContent { Instrument(etat, Moteur::note, Moteur::maintenir) }

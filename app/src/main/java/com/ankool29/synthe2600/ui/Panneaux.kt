@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,9 +13,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,32 +29,76 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ankool29.synthe2600.Etat
+import com.ankool29.synthe2600.modele.Entree
 import com.ankool29.synthe2600.modele.Genre
 import com.ankool29.synthe2600.modele.Module
+import com.ankool29.synthe2600.modele.Prise
 import com.ankool29.synthe2600.modele.Reglage
+import com.ankool29.synthe2600.modele.Sortie
+import com.ankool29.synthe2600.modele.sorties
 
 @Composable
-fun Panneau(m: Module, etat: Etat, modifier: Modifier) {
+fun Panneau(m: Module, etat: Etat, places: PlacesPrises, modifier: Modifier) {
     Column(modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Panneau).padding(horizontal = 4.dp, vertical = 3.dp)) {
         // La largeur minimale laisse la place au titre des petits panneaux
-        val large = maxOf(m.reglages.size * 46, m.titre.length * 8 + 8)
+        val large = maxOf((m.reglages.size + if (m.sorties.isEmpty()) 0 else 1) * 46, m.titre.length * 8 + 8)
         Texte(m.titre, Modifier.width(large.dp), Color(m.couleur), 11.sp, gras = true)
         Row(Modifier.width(large.dp).weight(1f)) {
             for (r in m.reglages) {
                 val place = Modifier.weight(1f).fillMaxHeight()
-                if (r.genre == Genre.LEVIER) Levier(r, m, etat, place) else Curseur(r, m, etat, place)
+                Column(place) {
+                    val dessus = Modifier.fillMaxWidth().weight(1f)
+                    if (r.genre == Genre.LEVIER) Levier(r, m, etat, dessus) else Curseur(r, m, etat, dessus)
+                    val e = Entree.parReglage[r]
+                    // Sous la prise, un nom seulement si elle ne dépend pas du curseur
+                    if (e == null) Box(Modifier.height(36.dp)) else PriseFacade(e, if (e.nom.isEmpty()) "" else e.etiquette(etat.source(e)), etat, places, Modifier.fillMaxWidth().height(36.dp))
+                }
+            }
+            if (m.sorties.isNotEmpty()) {
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(Color(m.couleur).copy(alpha = .12f)).padding(top = 3.dp)) {
+                    Texte("SORTIE", Modifier.fillMaxWidth(), Color(m.couleur), 8.sp, gras = true)
+                    for (s in m.sorties) PriseFacade(s, s.ici, etat, places, Modifier.fillMaxWidth().weight(1f))
+                }
             }
         }
     }
 }
 
+/** Repère des prises dans la façade, pour y dessiner les câbles. */
+class PlacesPrises {
+    var planche: LayoutCoordinates? = null
+    private val vues = HashMap<Prise, LayoutCoordinates>()
+    private var version by mutableIntStateOf(0)
+    fun poser(p: Prise, c: LayoutCoordinates) { if (vues.put(p, c) !== c) version++ }
+    fun centre(p: Prise): Offset? {
+        version // relit la place quand une prise est (re)posée
+        val f = planche?.takeIf { it.isAttached } ?: return null
+        return vues[p]?.takeIf { it.isAttached }?.let { f.localBoundingBoxOf(it, false).center }
+    }
+}
+
 @Composable
-private fun Nom(r: Reglage) = Box(Modifier.fillMaxWidth().height(23.dp), contentAlignment = Alignment.TopCenter) { Texte(r.nom, couleur = Clair, taille = 9.sp, lignes = 2) }
+private fun PriseFacade(p: Prise, nom: String, etat: Etat, places: PlacesPrises, modifier: Modifier) {
+    val dit = if (p is Entree) "Entrée ${p.but}" else "Sortie ${p.module.court} ${(p as Sortie).ici}"
+    Column(modifier.clickable { etat.toucher(p) }.semantics { contentDescription = dit }, Arrangement.Center, Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(22.dp).onGloballyPositioned { places.poser(p, it) }) { dessinerPrise(p, etat, center, 9.5.dp.toPx()) }
+        if (nom.isNotEmpty()) Texte(nom, couleur = if (p is Entree && p in etat.cables) couleurCable(p) else Clair, taille = 8.sp, gras = p is Sortie)
+    }
+}
+
+/** Nom du réglage ; pour une modulation, la source réellement reliée. */
+@Composable
+private fun Nom(r: Reglage, etat: Etat) = Box(Modifier.fillMaxWidth().height(23.dp), contentAlignment = Alignment.TopCenter) {
+    val e = Entree.parReglage[r]?.takeIf { it.niveau == r && it in etat.cables }
+    Texte(e?.etiquette(etat.source(e)) ?: r.nom, couleur = if (e != null) couleurCable(e) else Clair, taille = 9.sp, lignes = 2)
+}
 
 /** Curseur vertical : glisser n'importe où dans la colonne, double toucher pour la valeur de départ. */
 @Composable
@@ -65,7 +114,7 @@ private fun Curseur(r: Reglage, m: Module, etat: Etat, modifier: Modifier) {
                 var x = 0f
                 detectVerticalDragGestures(onDragStart = { x = etat[r]; etat.touche = r }) { ev, dy ->
                     ev.consume()
-                    x = (x - dy / (size.height - 45.dp.toPx())).coerceIn(0f, 1f)
+                    x = (x - dy / (size.height - 47.dp.toPx())).coerceIn(0f, 1f)
                     // Accord grossier par demi-tons, sauf en basse fréquence ; cran au centre de FINE
                     etat[r] = when {
                         r.genre == Genre.FREQ && !etat.enLf(r) -> Reglage.demiTon(x)
@@ -97,7 +146,7 @@ private fun Curseur(r: Reglage, m: Module, etat: Etat, modifier: Modifier) {
             drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF6B727B), Color(0xFF2E3238)), y - h / 2, y + h / 2), Offset(c - l, y - h / 2), Size(2 * l, h), CornerRadius(3.dp.toPx()))
             drawLine(if (x > 0f) couleur else Clair, Offset(c - l, y), Offset(c + l, y), 2.dp.toPx())
         }
-        Nom(r)
+        Nom(r, etat)
     }
 }
 
@@ -109,7 +158,7 @@ private fun Levier(r: Reglage, m: Module, etat: Etat, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val enHaut = etat[r] > .5f
-        Column(Modifier.weight(1f), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Texte(r.haut, couleur = if (enHaut) Color(m.couleur) else Gris, taille = 9.sp, gras = enHaut)
             Canvas(Modifier.width(24.dp).height(46.dp).padding(vertical = 3.dp)) {
                 val l = 14.dp.toPx()
@@ -119,6 +168,6 @@ private fun Levier(r: Reglage, m: Module, etat: Etat, modifier: Modifier) {
             }
             Texte(r.bas, couleur = if (enHaut) Gris else Color(m.couleur), taille = 9.sp, gras = !enHaut)
         }
-        Nom(r)
+        Nom(r, etat)
     }
 }

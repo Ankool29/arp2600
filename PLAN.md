@@ -1,8 +1,9 @@
 # Plan du 2600
 
-1. VCO 1 à 3, VCF 4012, VCA, ADSR, AR, clavier (écrite, à tester sur le téléphone).
+1. VCO 1 à 3, VCF 4012, VCA, ADSR, AR, clavier (l'utilisateur a demandé la suite le 29/12/2026, sans remarque).
    Bruit, ring modulator et sample & hold déjà présents, car des curseurs de l'étape 1 en dépendent.
-2. Façade définitive : vue d'ensemble, zoom par module, câbles (toucher une prise puis l'autre)
+2. Façade définitive : vue d'ensemble, accès par module, câbles (écrite, à tester sur le téléphone).
+   Toucher une prise puis l'autre, ou glisser dans la vue CÂBLES. Une sortie peut alimenter plusieurs entrées. « 0 V » coupe une liaison d'usine.
 3. Lag, inverseurs et mélangeurs de tensions, commutateur électronique, multiples
 4. Réverbe à ressort et stéréo (PAN), entrée micro (préampli, suiveur d'enveloppe), filtre 4072
 5. Imperfections analogiques, presets, enregistrement WAV, MIDI
@@ -20,5 +21,5 @@
 
 ## Choix à valider à l'oreille ou non vérifiés
 - Durées : attaque 2 ms à 3 s, chute et relâchement 5 ms à 10 s. VCA exponentiel à 10 dB par volt.
-- En LF, le clavier ne commande plus la hauteur. Tensions : scie et pulse 0 à +10 V, triangle et sinus ±5 V.
+- En LF, le clavier ne commande plus la hauteur, sauf si un câble KBD CV est posé. Tensions : scie et pulse 0 à +10 V, triangle et sinus ±5 V.
 - Clavier : la dernière touche gagne et relance l'ADSR. FREQ avance par demi-tons (la vraie machine est continue).

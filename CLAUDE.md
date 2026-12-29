@@ -6,8 +6,8 @@ Il n'a que son téléphone (Samsung Galaxy S25 Ultra) : tout est construit par G
 ## Technique
 - Moteur C++ sans dépendance : `app/src/main/cpp/moteur.h` (son), `clavier.h` (note jouée), `params.h` (réglages 0..1, ordre et départs). `jni.cpp` : sortie Oboe.
   Tout en volts, échantillon par échantillon, suréchantillonné 4 fois. Les conversions des réglages sont dans le moteur, pour que l'app et le plugin MPC les partagent.
-- Câblage : chaque entrée (`Entree`) lit une sortie (`Sortie`) ; `cable(entree, sortie)`, liaisons d'usine dans `usine()`. Prêt dans le moteur, pas encore à l'écran.
-- Interface Kotlin + Compose, en paysage : `ui/Instrument.kt`, `ui/Panneaux.kt`, `ui/Clavier.kt`. `modele/Reglages.kt` : même ordre et mêmes départs que `params.h` (vérifié par test).
+- Câblage : chaque entrée (`Entree`) lit une sortie (`Sortie`) ; `cable(entree, sortie)`, liaisons d'usine dans `usine()`. Mêmes prises, même ordre dans `modele/Cables.kt` (vérifié par test).
+- Interface Kotlin + Compose, en paysage : `ui/Instrument.kt`, `ui/Panneaux.kt`, `ui/Clavier.kt`, `ui/Cables.kt` (vue d'ensemble des prises, dessin des câbles). `modele/Reglages.kt` : même ordre et mêmes départs que `params.h` (vérifié par test).
 - Tests : `tests-moteur/lancer.sh` (g++), `ReglagesTest`, `CaptureTest` (écrans dans l'artefact « rapports-tests »).
 - APK : https://github.com/Ankool29/arp2600/releases/download/latest/2600.apk
 - Ne jamais changer `app/debug.keystore`. Réglages, sorties et entrées : ajouter seulement à la fin.
