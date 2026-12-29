@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -42,7 +43,7 @@ class CaptureTest {
     }
 
     @Test fun ecranEtGestes() {
-        val etat = Etat(null) { _, _ -> }
+        val etat = Etat(null, { _, _ -> })
         val notes = mutableListOf<Pair<Int, Boolean>>()
         var hold = false
         ecran.setContent { Instrument(etat, { n, oui -> notes += n to oui }, { hold = it }) }
