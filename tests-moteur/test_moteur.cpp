@@ -1,0 +1,65 @@
+#include <chrono>
+#include <cstdio>
+#include <memory>
+#include <random>
+#include <vector>
+#include "moteur.h"
+using namespace a26;
+static int rates = 0;
+#define VERIF(c, ...) do { const bool ok_ = (c); std::printf(ok_ ? "ok   " : "RATE "); std::printf(__VA_ARGS__); std::puts(""); if (!ok_) ++rates; } while (0)
+constexpr float FS = 48000.f;
+using V = std::vector<float>;
+static std::unique_ptr<Moteur> neuf() { return std::unique_ptr<Moteur>(new Moteur); }
+static V rendre(Moteur& m, float s) { V x((size_t)(s * FS)); m.rendreMono(x.data(), (int)x.size(), FS); return x; }
+static float eff(const V& x) { double s = 0; for (float a : x) s += a * a; return (float)std::sqrt(s / x.size()); }
+/** Amplitude d'une fréquence (Goertzel, fenêtre de Hann). */
+static double raie(const V& x, double f) {
+    double re = 0, im = 0; const size_t n = x.size();
+    for (size_t i = 0; i < n; ++i) { const double w = .5 - .5 * std::cos(6.283185307 * i / n), a = 6.283185307 * f * i / FS; re += x[i] * w * std::cos(a); im += x[i] * w * std::sin(a); }
+    return 4 * std::sqrt(re * re + im * im) / n;
+}
+static double hauteur(const V& x) { // passages par zéro montants, interpolés
+    double a = -1, b = -1; int k = 0;
+    for (size_t i = 1; i < x.size(); ++i) if (x[i - 1] < 0 && x[i] >= 0) { const double t = i - 1 + x[i - 1] / (x[i - 1] - x[i]); if (a < 0) a = t; else { b = t; ++k; } }
+    return k ? k * FS / (b - a) : 0;
+}
+static double db(double x) { return 20 * std::log10(x + 1e-12); }
+static float fr(double hz) { return (float)(std::log2(hz / 10) / 10); }
+static void seul(Moteur& m, int entree) { // une seule source, VCA ouvert
+    for (int i : {F_RING, F_V1, F_V2, F_V3, F_NOISE, F_ADSR, F_RES, A_AR}) m.param(i, 0);
+    m.param(A_INIT, 1); m.param(entree, .5f); m.param(F_FREQ, 1);
+}
+
+int main() {
+    { auto m = neuf(); V x = rendre(*m, 1); VERIF(eff(x) < 1e-5f, "silence sans touche : %.1e", eff(x));
+      m->clavier.enfoncer(60); x = rendre(*m, 1); VERIF(eff(x) > .03f, "son de depart : niveau %.3f", eff(x));
+      float c = 0; for (float a : x) c = std::max(c, std::fabs(a)); VERIF(c < .95f, "crete %.2f", c);
+      m->clavier.lacher(60); rendre(*m, 1.5f); x = rendre(*m, .5f); VERIF(eff(x) < 1e-4f, "relache : %.1e", eff(x)); }
+    for (int note : {36, 60, 84}) { auto m = neuf(); seul(*m, F_V3); m->param(V3_FREQ, fr(261.6256)); m->clavier.enfoncer(note); rendre(*m, .5f);
+      const double f = hauteur(rendre(*m, 1)), v = 261.6256 * std::pow(2, (note - 60) / 12.); VERIF(std::fabs(1200 * std::log2(f / v)) < 2, "1 V/octave, note %d : %.2f Hz (ecart %.2f ct)", note, f, 1200 * std::log2(f / v)); }
+    { auto m = neuf(); seul(*m, F_V3); m->param(V3_FREQ, fr(3137)); rendre(*m, .5f); V x = rendre(*m, 1); double pire = 0, f0 = hauteur(x);
+      for (double f = 100; f < 15000; f += 7) { const double r = std::fmod(f, f0); if (std::min(r, f0 - r) > 60) pire = std::max(pire, raie(x, f)); }
+      VERIF(db(pire / raie(x, f0)) < -70, "repliement d'une dent de scie a 3 kHz : %.0f dB", db(pire / raie(x, f0))); }
+    { auto m = neuf(); seul(*m, F_V3); m->param(V3_FREQ, 1); m->param(V3_LF, 1); m->param(V3_FINE, .5f); rendre(*m, .5f); const double f = hauteur(rendre(*m, 4)); VERIF(std::fabs(f - 30) < 1, "mode LF, haut de course : %.1f Hz", f); }
+    { // pente du filtre : bruit remplacé par la sinusoïde du VCO 2 envoyée par câble
+      auto m = neuf(); seul(*m, F_V1); m->cable(E_F_V1, S_V2_SINE); m->param(V2_FINE, .5f); m->param(F_V1, .3f); m->param(V2_FREQ, fr(2000)); rendre(*m, .5f); const double a = raie(rendre(*m, .5f), 2000);
+      m->param(F_FREQ, fr(1000)); rendre(*m, .5f); const double b = raie(rendre(*m, .5f), 2000); m->param(F_FREQ, fr(500)); rendre(*m, .5f); const double c = raie(rendre(*m, .5f), 2000);
+      VERIF(std::fabs(db(b / a) + 28) < 2, "une octave au-dessus de la coupure : %.1f dB", db(b / a)); VERIF(std::fabs(db(c / b) + 21.2) < 3, "octave suivante : %.1f dB (24 dB/oct a la limite)", db(c / b)); }
+    for (double hz : {100., 1000., 5000.}) { auto m = neuf(); seul(*m, F_V1); m->param(F_V1, 0); m->param(F_RES, 1); m->param(F_FREQ, fr(hz)); rendre(*m, 1); const double f = hauteur(rendre(*m, 1));
+      float c = 0; for (int i = 0; i < 4000; ++i) { float y; m->rendreMono(&y, 1, FS); c = std::max(c, std::fabs(m->prise(S_VCF))); }
+      VERIF(std::fabs(1200 * std::log2(f / hz)) < 25 && c > 5 && c < 7.5f, "auto-oscillation demandee a %.0f Hz : %.1f Hz, %.1f V", hz, f, c); }
+    { auto m = neuf(); m->param(F_RES, .8f); seul(*m, F_V1); m->param(F_V1, 0); m->param(F_RES, .8f); m->param(F_FREQ, .6f); rendre(*m, 1); VERIF(eff(rendre(*m, .5f)) < 1e-3f, "pas d'auto-oscillation a 80 %%"); }
+    { auto m = neuf(); m->param(ADSR_A, .7f); m->param(ADSR_S, .4f); rendre(*m, .2f); m->clavier.enfoncer(60); const double voulu = .002 * std::pow(1500, .7); double t = 0; float y;
+      while (m->prise(S_ADSR) < 9.99f && t < 5) { m->rendreMono(&y, 1, FS); t += 1 / FS; } VERIF(std::fabs(t / voulu - 1) < .05, "attaque %.3f s pour %.3f s", t, voulu); rendre(*m, 3); VERIF(std::fabs(m->prise(S_ADSR) - 4) < .1f, "sustain %.2f V", m->prise(S_ADSR)); }
+    { auto m = neuf(); rendre(*m, .1f); m->clavier.enfoncer(60); m->clavier.lacher(60); VERIF(eff(rendre(*m, .1f)) > .003f, "frappe plus courte qu'un bloc : entendue"); }
+    { auto m = neuf(); auto& c = m->clavier; auto e = [&] { return (int)(c.etat() & 511); }; c.enfoncer(60); c.enfoncer(64); bool ok = e() == (64 | 256); c.lacher(64); ok &= e() == (60 | 256); c.lacher(60); ok &= !(e() & 256);
+      c.maintenir(true); c.enfoncer(50); c.lacher(50); ok &= e() == (50 | 256); c.enfoncer(55); c.lacher(55); ok &= e() == (55 | 256); c.maintenir(false); ok &= !(e() & 256); VERIF(ok, "clavier : derniere touche, retour, HOLD"); }
+    { auto m = neuf(); m->param(GATE_SH, 1); m->param(SH_RATE, .8f); rendre(*m, .5f); int k = 0; bool av = false; float y, v = 0; int chg = 0;
+      for (int i = 0; i < 96000; ++i) { m->rendreMono(&y, 1, FS); const bool h = m->prise(S_CLOCK) > 5; k += h && !av; av = h; chg += m->prise(S_SH) != v; v = m->prise(S_SH); } const double hz = .2 * std::pow(120, .8); VERIF(std::fabs(k / 2. - hz) < .8 && std::abs(chg - k) < 2, "horloge %.1f Hz, S/H change %d fois", k / 2., chg); }
+    { auto m = neuf(); seul(*m, F_RING); m->param(V1_FREQ, fr(1000)); m->param(V2_FREQ, fr(300)); m->param(V2_FINE, .5f); m->cable(E_R_V1, S_V2_SINE); rendre(*m, .5f); V x = rendre(*m, .5f); VERIF(db(raie(x, 300) / raie(x, 600)) < -40, "ring modulator : porteuse rejetee a %.0f dB", db(raie(x, 300) / raie(x, 600))); }
+    { std::mt19937 h(1); auto m = neuf(); bool ok = true; float c = 0; for (int t = 0; t < 1500 && ok; ++t) { for (int i = 0; i < 12; ++i) m->param(h() % NB, (h() % 5) * .25f); m->cable(h() % NB_ENTREES, (int)(h() % (NB_SORTIES + 1)) - 1); h() % 2 ? m->clavier.enfoncer(h() % 128) : m->clavier.lacher(h() % 128); for (float a : rendre(*m, .02f)) { ok &= std::isfinite(a); c = std::max(c, std::fabs(a)); } }
+      VERIF(ok && c <= 1.05f, "1500 reglages et cables au hasard : stable, crete %.2f", c); }
+    { auto m = neuf(); m->clavier.enfoncer(60); auto t = std::chrono::steady_clock::now(); rendre(*m, 20); const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); VERIF(s < 4, "charge : %.1f %% d'un coeur de cette machine", s / 20 * 100); }
+    std::printf(rates ? "%d test(s) en echec\n" : "tout est bon\n", rates);
+    return rates != 0;
+}

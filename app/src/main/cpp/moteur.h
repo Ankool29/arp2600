@@ -1,0 +1,326 @@
+// Moteur du 2600 : trois VCO, VCF en échelle 24 dB, VCA, enveloppes, ring modulator, bruit, sample & hold.
+// Tout est calculé en volts, échantillon par échantillon, à 4 fois la fréquence de sortie : les modulations
+// audio (FM, PWM, filtre) sont donc possibles partout. Chaque entrée lit une prise de sortie choisie dans [source] :
+// sans câble, c'est la liaison d'usine. Fil audio : aucun verrou, aucune allocation.
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+#include "clavier.h"
+#include "params.h"
+
+namespace a26 {
+#ifndef A26_SUR
+#define A26_SUR 4
+#endif
+constexpr int SUR = A26_SUR, BLOC = 16, PRISES = 12 * SUR;
+
+enum Param {
+#define P(nom, def) nom,
+    PARAMS(P)
+#undef P
+    NB
+};
+inline const float* defauts() {
+    static const float d[NB] = {
+#define P(nom, def) def,
+        PARAMS(P)
+#undef P
+    };
+    return d;
+}
+
+// Prises de sortie et d'entrée. Les câbles enregistrés en dépendront : ajouter seulement à la fin.
+enum Sortie { S_RIEN, S_KBD, S_V1_SAW, S_V1_SQR, S_V2_TRI, S_V2_SAW, S_V2_PULSE, S_V2_SINE, S_V3_SAW, S_V3_PULSE, S_VCF, S_ADSR, S_AR, S_VCA, S_RING, S_NOISE, S_SH, S_CLOCK, NB_SORTIES };
+enum Entree {
+    E_V1_KBD, E_V1_SH, E_V1_ADSR, E_V1_FM,
+    E_V2_KBD, E_V2_SH, E_V2_ADSR, E_V2_FM, E_V2_PWM,
+    E_V3_KBD, E_V3_NOISE, E_V3_ADSR, E_V3_FM,
+    E_F_RING, E_F_V1, E_F_V2, E_F_V3, E_F_NOISE, E_F_KBD, E_F_ADSR, E_F_LFO,
+    E_A_VCF, E_A_RING, E_A_AR, E_A_ADSR, E_M_VCF, E_M_VCA, E_R_V1, E_R_V2, E_SH, NB_ENTREES
+};
+/** Liaisons internes, d'après le manuel. */
+inline const uint8_t* usine() {
+    static const uint8_t u[NB_ENTREES] = {
+        S_KBD, S_SH, S_ADSR, S_V2_SINE,
+        S_KBD, S_SH, S_ADSR, S_V1_SQR, S_NOISE,
+        S_KBD, S_NOISE, S_ADSR, S_V2_SINE,
+        S_RING, S_V1_SQR, S_V2_PULSE, S_V3_SAW, S_NOISE, S_KBD, S_ADSR, S_V2_SINE,
+        S_VCF, S_RING, S_AR, S_ADSR, S_VCF, S_VCA, S_V1_SAW, S_V2_SINE, S_NOISE};
+    return u;
+}
+
+inline float exp2r(float x) {
+    x = std::min(30.f, std::max(-30.f, x));
+    const int e = (int)(x + 64.f) - 64;  // partie entière, vers le bas
+    const float f = x - (float)e;
+    const float m = 1.f + f * (.6931472f + f * (.2402265f + f * (.0555033f + f * (.0096180f + f * .0013400f))));
+    int32_t b;
+    std::memcpy(&b, &m, 4);
+    b += e * (1 << 23);
+    float r;
+    std::memcpy(&r, &b, 4);
+    return r;
+}
+inline float tanhr(float x) {
+    x = std::min(3.f, std::max(-3.f, x));
+    const float q = x * x;
+    return x * (27.f + q) / (27.f + 9.f * q);
+}
+
+/** VCO à cœur en dent de scie ; les autres formes en sont tirées, comme sur la machine. */
+struct Vco {
+    float ph = 0.f, saw = 0.f, pulse = 0.f, tri = 0.f;
+    static float coin(float p, float dt, float inv) {
+        if (p < dt) { const float t = p * inv; return t + t - t * t - 1.f; }
+        if (p > 1.f - dt) { const float t = (p - 1.f) * inv; return t * t + t + t + 1.f; }
+        return 0.f;
+    }
+    void pas(float dt, float largeur) {
+        ph += dt;
+        if (ph >= 1.f) ph -= 1.f;
+        const float inv = 1.f / dt, c = coin(ph, dt, inv);
+        saw = 5.f * (2.f * ph - c);  // 0 à +10 V
+        float q = ph - largeur;
+        if (q < 0.f) q += 1.f;
+        pulse = 5.f + 5.f * ((ph < largeur ? 1.f : -1.f) + c - coin(q, dt, inv));
+        tri = 5.f - 20.f * std::fabs(ph - .5f);  // ±5 V
+        tri = -tri;
+    }
+};
+
+/** Enveloppe à segments exponentiels. L'attaque vise 17,5 V et s'arrête à 10 V (mesure publiée par KTH, 2023). */
+struct Enveloppe {
+    float v = 0.f, a = 1.f, d = 1.f, r = 1.f, tenue = 10.f;
+    bool monte = false, porte = false;
+    void declencher() { monte = true; }
+    void pas() {
+        if (!porte) { monte = false; v -= v * r; if (v < 1e-5f) v = 0.f; return; }
+        if (monte) { v += (17.5f - v) * a; if (v >= 10.f) { v = 10.f; monte = false; } }
+        else v += (tenue - v) * d;
+    }
+};
+
+class Moteur {
+public:
+    Clavier clavier;
+
+    Moteur() {
+        for (int i = 0; i < NB; ++i) { cible[i].store(defauts()[i]); p[i] = defauts()[i]; }
+        for (int i = 0; i < NB_ENTREES; ++i) source[i].store(usine()[i]);
+        // Filtre de décimation : sinus cardinal fenêtré (Blackman), coupure à 0,45 fois la fréquence de sortie
+        float somme = 0.f;
+        for (int i = 0; i < PRISES; ++i) {
+            const double x = i - (PRISES - 1) / 2., w = (i + .5) / PRISES, pi = 3.14159265358979;
+            const double s = std::sin(2 * pi * .45 / SUR * x) / (pi * x);
+            fir[i] = (float)(s * (.42 - .5 * std::cos(2 * pi * w) + .08 * std::cos(4 * pi * w)));
+            somme += fir[i];
+        }
+        for (float& f : fir) f /= somme;
+    }
+
+    // --- Appelés depuis l'interface ---
+    void param(int i, float x) { if (i >= 0 && i < NB) cible[i].store(std::min(1.f, std::max(0.f, x)), std::memory_order_relaxed); }
+    /** Branche la sortie [s] dans l'entrée [e] ; s < 0 : câble retiré, la liaison d'usine revient. */
+    void cable(int e, int s) { if (e >= 0 && e < NB_ENTREES && s < NB_SORTIES) source[e].store((uint8_t)(s < 0 ? usine()[e] : s), std::memory_order_relaxed); }
+
+    // --- Fil audio ---
+    void rendreMono(float* g, int n, float freq) {
+        if (freq != fs) preparer(freq);
+        while (n > 0) {
+            const int k = std::min(n, BLOC);
+            bloc(g, k);
+            g += k;
+            n -= k;
+        }
+    }
+    void rendre(float* stereo, int n, float freq) {
+        float t[BLOC];
+        while (n > 0) {
+            const int k = std::min(n, BLOC);
+            rendreMono(t, k, freq);
+            for (int i = 0; i < k; ++i) stereo[2 * i] = stereo[2 * i + 1] = t[i];
+            stereo += 2 * k;
+            n -= k;
+        }
+    }
+    /** Dernière tension d'une prise, pour les tests. */
+    float prise(int s) const { return o[s]; }
+
+private:
+    static float carre(float x) { return x * x; }
+    float coef(float tau) const { return 1.f - std::exp(-1.f / (tau * fs)); }
+
+    void preparer(float freq) {
+        fs = freq;
+        invSur = 1.f / (fs * SUR);
+        hpDc = 1.f - std::exp(-6.2832f * 3.f * invSur);
+    }
+
+    void reglages() {
+        for (int i = 0; i < NB; ++i) p[i] += (cible[i].load(std::memory_order_relaxed) - p[i]) * .06f;
+        for (int i = 0; i < NB_ENTREES; ++i) src[i] = source[i].load(std::memory_order_relaxed);
+        static const int F[3] = {V1_FREQ, V2_FREQ, V3_FREQ}, L[3] = {V1_LF, V2_LF, V3_LF}, K[3] = {E_V1_KBD, E_V2_KBD, E_V3_KBD};
+        for (int i = 0; i < 3; ++i) {
+            const bool lf = cible[L[i]].load(std::memory_order_relaxed) > .5f;
+            // Audio : 10 Hz à 10 kHz. LF : 0,03 à 30 Hz, et le clavier ne commande plus la hauteur.
+            base[i] = (lf ? -5.05889f + 9.96578f * p[F[i]] : 3.321928f + 10.f * p[F[i]]) + (p[F[i] + 1] - .5f) * .5f;
+            if (lf && src[K[i]] == S_KBD) src[K[i]] = S_RIEN;
+        }
+        for (int i = 0; i < NB; ++i) q[i] = carre(p[i]);  // course des atténuateurs, plus fine en bas
+        for (int e : {V1_SH, V1_ADSR, V1_FM, V2_SH, V2_ADSR, V2_FM, V3_NOISE, V3_ADSR, V3_FM, F_RING, F_V1, F_V2, F_V3, F_NOISE, F_ADSR, F_LFO, A_VCF, A_RING, M_VCF, M_VCA, R_V1, R_V2, N_LEVEL, SH_LEVEL})
+            if (p[e] < .002f && cible[e].load(std::memory_order_relaxed) == 0.f) q[e] = 0.f;
+        baseF = 3.321928f + 10.f * p[F_FREQ] + (p[F_FINE] - .5f) * .5f;
+        resonance = 4.6f * p[F_RES];
+        const float ln = .8473f;  // durée d'attaque affichée = temps pour atteindre 10 V
+        adsr.a = coef(.002f * std::pow(1500.f, p[ADSR_A]) / ln);
+        adsr.d = coef(.005f * std::pow(2000.f, p[ADSR_D]) / 5.f);
+        adsr.r = coef(.005f * std::pow(2000.f, p[ADSR_R]) / 5.f);
+        adsr.tenue = 10.f * p[ADSR_S];
+        ar.a = coef(.002f * std::pow(1500.f, p[AR_A]) / ln);
+        ar.r = coef(.005f * std::pow(2000.f, p[AR_R]) / 5.f);
+        ringDc = cible[R_DC].load(std::memory_order_relaxed) > .5f;
+        gateSh = cible[GATE_SH].load(std::memory_order_relaxed) > .5f;
+        dtClock = .2f * std::pow(120.f, p[SH_RATE]) / fs;
+        const float fc = std::min(.49f, 30.f * std::pow(700.f, p[N_COLOR]) / fs);
+        kBruit = p[N_COLOR] > .99f ? 1.f : 1.f - std::exp(-6.2832f * fc);
+        gBruit = 2.f * std::sqrt((2.f - kBruit) / kBruit) * q[N_LEVEL];  // même énergie quelle que soit la couleur
+        glisse = p[PORTA] < .01f ? 1.f : coef(.01f * std::pow(150.f, p[PORTA]) / 4.f);
+        volume = q[VOLUME];
+
+        const uint32_t e = clavier.etat();
+        const uint32_t coups = e >> 9;
+        noteV = ((float)(e & 255) - 60.f) / 12.f;
+        porteKbd = (e & 256) != 0;
+        frappe = coups != coupsVus;
+        coupsVus = coups;
+        if (frappe && !porteKbd) bref = (int)(.004f * fs);  // frappe plus courte qu'un bloc : elle doit s'entendre
+        if (frappe && porteKbd && !jouait) kbd = p[PORTA] < .01f ? noteV : kbd;
+        jouait = porteKbd;
+    }
+
+    void bloc(float* g, int n) {
+        reglages();
+        float* e = tampon + PRISES;
+        for (int i = 0; i < n; ++i) {
+            commande();
+            for (int s = 0; s < SUR; ++s) *e++ = echantillon();
+        }
+        for (int i = 0; i < n; ++i) {
+            const float* x = tampon + 1 + (i + 1) * SUR - 1;
+            float y = 0.f;
+            for (int k = 0; k < PRISES; ++k) y += x[k] * fir[k];
+            g[i] = std::min(1.f, std::max(-1.f, y));
+        }
+        std::memmove(tampon, tampon + n * SUR, sizeof(float) * PRISES);
+    }
+
+    /** Clavier, horloge, bruit et enveloppes : une fois par échantillon de sortie. */
+    void commande() {
+        kbd += (noteV - kbd) * glisse;
+        o[S_KBD] = kbd;
+        graine = graine * 1664525u + 1013904223u;
+        const float blanc = (float)(int32_t)graine * (1.f / 2147483648.f);
+        rose += (blanc - rose) * kBruit;
+        o[S_NOISE] = std::min(10.f, std::max(-10.f, rose * gBruit * 1.7f));
+        phClock += dtClock;
+        bool top = false;
+        if (phClock >= 1.f) {
+            phClock -= 1.f;
+            top = true;
+            const float x = in(E_SH);
+            o[S_SH] = std::min(10.f, std::max(-10.f, x * q[SH_LEVEL] * 1.5f));
+        }
+        o[S_CLOCK] = phClock < .5f ? 10.f : 0.f;
+        if (bref > 0) --bref;
+        const bool porte = gateSh ? phClock < .5f : porteKbd || bref > 0;
+        adsr.porte = ar.porte = porte;
+        const bool coup = gateSh ? top : frappe;
+        frappe = false;
+        if (coup || (porte && !portePrec)) { adsr.declencher(); if (!portePrec) ar.declencher(); }
+        portePrec = porte;
+        adsr.pas();
+        ar.pas();
+        if (ar.porte && !ar.monte) ar.v = 10.f;
+        o[S_ADSR] = adsr.v;
+        o[S_AR] = ar.v;
+    }
+
+    float in(int e) const { return o[src[e]]; }
+    float dt(float octaves) const { return std::min(.2f, std::max(1e-8f, exp2r(octaves) * invSur)); }
+
+    float echantillon() {
+        v2.pas(dt(base[1] + in(E_V2_KBD) + in(E_V2_SH) * q[V2_SH] + in(E_V2_ADSR) * q[V2_ADSR] + in(E_V2_FM) * q[V2_FM]),
+               std::min(.95f, std::max(.05f, .1f + .8f * p[V2_PW] + in(E_V2_PWM) * q[V2_PWM] * .1f)));
+        o[S_V2_TRI] = v2.tri;
+        o[S_V2_SAW] = v2.saw;
+        o[S_V2_PULSE] = v2.pulse;
+        const float t = v2.tri * .2f, t2 = t * t;  // triangle adouci en sinus
+        o[S_V2_SINE] = 5.f * t * (1.570796f - t2 * (.645964f - t2 * (.0796926f - t2 * .0046818f)));
+        v1.pas(dt(base[0] + in(E_V1_KBD) + in(E_V1_SH) * q[V1_SH] + in(E_V1_ADSR) * q[V1_ADSR] + in(E_V1_FM) * q[V1_FM]), .5f);
+        o[S_V1_SAW] = v1.saw;
+        o[S_V1_SQR] = v1.pulse;
+        v3.pas(dt(base[2] + in(E_V3_KBD) + in(E_V3_NOISE) * q[V3_NOISE] + in(E_V3_ADSR) * q[V3_ADSR] + in(E_V3_FM) * q[V3_FM]), .1f + .8f * p[V3_PW]);
+        o[S_V3_SAW] = v3.saw;
+        o[S_V3_PULSE] = v3.pulse;
+
+        float a = in(E_R_V1), b = in(E_R_V2);
+        dcA += (a - dcA) * hpDc;
+        dcB += (b - dcB) * hpDc;
+        if (!ringDc) { a -= dcA; b -= dcB; }
+        o[S_RING] = borne(a * q[R_V1] * b * q[R_V2] * .2f);
+
+        o[S_VCF] = filtre(in(E_F_RING) * q[F_RING] + in(E_F_V1) * q[F_V1] + in(E_F_V2) * q[F_V2] + in(E_F_V3) * q[F_V3] + in(E_F_NOISE) * q[F_NOISE],
+                          baseF + in(E_F_KBD) + in(E_F_ADSR) * q[F_ADSR] + in(E_F_LFO) * q[F_LFO]);
+
+        // VCA : AR en commande linéaire, ADSR en exponentiel (10 dB par volt)
+        const float ex = in(E_A_ADSR) * p[A_ADSR];
+        const float gain = std::min(1.5f, std::max(0.f, p[A_INIT] + in(E_A_AR) * p[A_AR] * .1f) + (ex > .01f ? exp2r((std::min(ex, 10.f) - 10.f) * 1.660964f) : 0.f));
+        o[S_VCA] = 12.f * tanhr((in(E_A_VCF) * q[A_VCF] - in(E_A_RING) * q[A_RING]) * gain * (1.f / 12.f));
+
+        const float m = in(E_M_VCF) * q[M_VCF] + in(E_M_VCA) * q[M_VCA];
+        dcM += (m - dcM) * hpDc;
+        return tanhr((m - dcM) * volume * .5f);
+    }
+    static float borne(float x) { return std::min(12.f, std::max(-12.f, x)); }
+
+    /**
+     * Échelle à quatre pôles de type 4012, résolue sans retard dans la boucle. La saturation est à l'entrée de l'échelle ;
+     * [LIM] et [GAIN] donnent l'auto-oscillation d'environ ±6 V mesurée par KTH à résonance maximale.
+     */
+    float filtre(float x, float octaves) {
+        constexpr float LIM = 24.f, GAIN = 1.4f;
+        dcF += (x - dcF) * hpDc;
+        x = (x - dcF) * .8f + 1e-5f;
+        const float w = 3.14159265f * std::min(exp2r(octaves), 35000.f) * invSur, w2 = w * w;
+        const float g = w * (1.f + w2 * (.3333333f + w2 * (.1333333f + w2 * .0539683f)));  // tangente
+        const float G = g / (1.f + g), H = 1.f / (1.f + g);
+        const float S = H * (((s[0] * G + s[1]) * G + s[2]) * G + s[3]);
+        const float G4 = G * G * G * G;
+        float u = LIM * tanhr((x - resonance * S) / ((1.f + resonance * G4) * LIM));
+        for (float& z : s) {
+            const float v = (u - z) * G;
+            u = v + z;
+            z = u + v;
+        }
+        return GAIN * u;
+    }
+
+    std::atomic<float> cible[NB];
+    std::atomic<uint8_t> source[NB_ENTREES];
+    float p[NB], q[NB] = {}, o[NB_SORTIES] = {}, base[3] = {}, s[4] = {};
+    uint8_t src[NB_ENTREES] = {};
+    float fir[PRISES], tampon[PRISES + BLOC * SUR + 4] = {};
+    Vco v1, v2, v3;
+    Enveloppe adsr, ar;
+    float fs = 0.f, invSur = 0.f, hpDc = 0.f, dcF = 0.f, dcM = 0.f, dcA = 0.f, dcB = 0.f;
+    float baseF = 0.f, resonance = 0.f, kbd = 0.f, noteV = 0.f, glisse = 1.f, volume = 0.f;
+    float phClock = 0.f, dtClock = 0.f, rose = 0.f, kBruit = 1.f, gBruit = 0.f;
+    uint32_t graine = 2600, coupsVus = 0;
+    int bref = 0;
+    bool ringDc = false, gateSh = false, porteKbd = false, portePrec = false, frappe = false, jouait = false;
+};
+}  // namespace a26

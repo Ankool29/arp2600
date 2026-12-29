@@ -1,0 +1,24 @@
+# Plan du 2600
+
+1. VCO 1 à 3, VCF 4012, VCA, ADSR, AR, clavier (écrite, à tester sur le téléphone).
+   Bruit, ring modulator et sample & hold déjà présents, car des curseurs de l'étape 1 en dépendent.
+2. Façade définitive : vue d'ensemble, zoom par module, câbles (toucher une prise puis l'autre)
+3. Lag, inverseurs et mélangeurs de tensions, commutateur électronique, multiples
+4. Réverbe à ressort et stéréo (PAN), entrée micro (préampli, suiveur d'enveloppe), filtre 4072
+5. Imperfections analogiques, presets, enregistrement WAV, MIDI
+6. Plugin MPC One+ (demandé le 29/12/2026) : à faire quand les réglages sont figés, car leur ordre ne pourra plus changer ensuite.
+   Reprendre `mpc/` de Lyra9. MPC One+ : Cortex-A17 32 bits, mesurer la charge ; `A26_SUR=2` divise le calcul par deux.
+
+## Faits retenus (manuel Korg 2600 M, manuel de service ARP, étude KTH 2023 sur un clone Behringer)
+- VCO : 10 Hz à 10 kHz, ou 0,03 à 30 Hz en LF. 1 V/octave. Pulse 10 à 90 %.
+- Liaisons d'usine : voir `usine()` dans `moteur.h`.
+- VCF : 24 dB/octave, 10 Hz à 10 kHz au curseur, suit le clavier à 1 V/octave. Auto-oscillation mesurée à ±6,3 V.
+- VCA : AR en linéaire, ADSR en exponentiel ; la deuxième entrée audio est inversée.
+- Enveloppes exponentielles, 10 V, attaque visant environ 17,5 V. Ring : A × B / 5, couplage AUDIO ou DC.
+- Horloge : 0,2 à 24 Hz.
+- 4072 (1976 et après) : coupure limitée vers 12 kHz.
+
+## Choix à valider à l'oreille ou non vérifiés
+- Durées : attaque 2 ms à 3 s, chute et relâchement 5 ms à 10 s. VCA exponentiel à 10 dB par volt.
+- En LF, le clavier ne commande plus la hauteur. Tensions : scie et pulse 0 à +10 V, triangle et sinus ±5 V.
+- Clavier : la dernière touche gagne et relance l'ADSR. FREQ avance par demi-tons (la vraie machine est continue).
