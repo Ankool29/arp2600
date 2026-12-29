@@ -12,4 +12,5 @@
     P(R_V1, .8f) P(R_V2, .8f) P(R_DC, 0.f) \
     P(N_COLOR, 1.f) P(N_LEVEL, .8f) \
     P(SH_LEVEL, .8f) P(SH_RATE, .6f) \
-    P(PORTA, 0.f)
+    P(PORTA, 0.f) \
+    P(VP1, 1.f) P(VP2, 0.f) P(VP3, 1.f) P(VP4, 0.f) P(VP5, 1.f) P(VP6, 0.f) P(LAG_T, .7f)

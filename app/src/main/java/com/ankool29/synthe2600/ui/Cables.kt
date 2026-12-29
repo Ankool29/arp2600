@@ -80,6 +80,7 @@ class PlanPrises(largeur: Float, hauteur: Float, private val dp: Float) {
             listOf(Module.VCO1, Module.VCO2, Module.RING),
             listOf(Module.VCO3, Module.VCF, Module.ADSR, Module.AR),
             listOf(Module.VCA, Module.MIXER, Module.NOISE, Module.SH, Module.CLAVIER),
+            listOf(Module.LAG, Module.INV1, Module.INV2, Module.SWITCH),
         )
         val ecart = 5 * dp
         fun nb(m: Module) = m.entrees.size + m.sorties.size
@@ -102,7 +103,7 @@ class PlanPrises(largeur: Float, hauteur: Float, private val dp: Float) {
 
     fun titreSous(o: Offset): Module? = modules.entries.find { o in it.value && o.y < it.value.top + TITRE * dp }?.key
 
-    companion object { const val TITRE = 24f }
+    companion object { const val TITRE = 19f }
 }
 
 /** Vue d'ensemble : toutes les prises sur un écran. Toucher deux prises, ou glisser de l'une à l'autre. */
@@ -146,7 +147,7 @@ fun VueCables(etat: Etat, ouvrir: (Module) -> Unit, modifier: Modifier) {
         },
     ) {
         val plan = PlanPrises(size.width, size.height, density)
-        val r = 13.dp.toPx()
+        val r = 12.dp.toPx()
         fun texte(t: String, x: Float, y: Float, couleur: Color, taille: Float, gras: Boolean = false) {
             val m = mesure.measure(t, TextStyle(color = couleur, fontSize = taille.sp, lineHeight = (taille * 1.1f).sp, fontWeight = if (gras) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center))
             drawText(m, topLeft = Offset(x - m.size.width / 2, y))
@@ -158,7 +159,7 @@ fun VueCables(etat: Etat, ouvrir: (Module) -> Unit, modifier: Modifier) {
                 val x = plan.prises.getValue(m.sorties[0]).x - (b.width / (m.entrees.size + m.sorties.size)) / 2
                 drawRoundRect(Color(m.couleur).copy(alpha = .12f), Offset(x, b.top + PlanPrises.TITRE.dp.toPx()), Size(b.right - x, b.height - PlanPrises.TITRE.dp.toPx()), CornerRadius(8.dp.toPx()))
             }
-            texte(m.court + if (b.width > 60.dp.toPx()) "  ›" else "", b.center.x, b.top + 5.dp.toPx(), Color(m.couleur), 11f, true)
+            texte((if (b.width > (m.titre.length * 8 + 16).dp.toPx()) m.titre else m.court) + if (b.width > 60.dp.toPx()) "  ›" else "", b.center.x, b.top + 3.dp.toPx(), Color(m.couleur), 11f, true)
         }
         for ((p, o) in plan.prises) {
             dessinerPrise(p, etat, o, r)
@@ -168,7 +169,7 @@ fun VueCables(etat: Etat, ouvrir: (Module) -> Unit, modifier: Modifier) {
             }
             texte(nom, o.x, o.y + r + 3.dp.toPx(), if (p is Entree && p in etat.cables) couleurCable(p) else Clair, 9f, p is Sortie)
         }
-        val creux = 34.dp.toPx()
+        val creux = 26.dp.toPx()
         val libre = (etat.choisie as? Entree)?.takeIf { it in etat.cables }
         for ((e, s) in etat.cables) dessinerCable(plan.prises.getValue(s), plan.prises.getValue(e), couleurCable(e), r, creux, if (libre == null || libre == e) .85f else .3f)
         tire?.let { (p, o) -> dessinerCable(plan.prises.getValue(p), o, Ambre, r, creux, .95f) }

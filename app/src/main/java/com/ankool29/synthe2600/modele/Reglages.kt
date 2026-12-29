@@ -5,7 +5,7 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-enum class Genre { POURCENT, FREQ, FREQ_FILTRE, FINE, LARGEUR, ATTAQUE, DUREE, CADENCE, GLISSE, LEVIER, OCTAVES }
+enum class Genre { POURCENT, FREQ, FREQ_FILTRE, FINE, LARGEUR, ATTAQUE, DUREE, CADENCE, GLISSE, LEVIER, OCTAVES, LAG }
 
 /** Un curseur ou un levier. [nom] : sous le curseur ; pour une modulation, c'est la source reliée d'usine. */
 enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.POURCENT, val haut: String = "", val bas: String = "") {
@@ -21,7 +21,8 @@ enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.
     R_V1(.8f, "VCO 1\nSAW"), R_V2(.8f, "VCO 2\nSINE"), R_DC(0f, "ENTRÉES", Genre.LEVIER, "DC", "AUDIO"),
     N_COLOR(1f, "COLOR"), N_LEVEL(.8f, "LEVEL"),
     SH_LEVEL(.8f, "NOISE"), SH_RATE(.6f, "RATE", Genre.CADENCE),
-    PORTA(0f, "GLISSE", Genre.GLISSE);
+    PORTA(0f, "GLISSE", Genre.GLISSE),
+    VP1(1f, "IN 1"), VP2(0f, "−10 V"), VP3(1f, "IN 3"), VP4(0f, "KBD"), VP5(1f, "IN 5"), VP6(0f, "+10 V"), LAG_T(.7f, "TIME", Genre.LAG);
 
     /** Valeur lisible. [lf] : l'oscillateur est en basse fréquence. */
     fun texte(x: Float, lf: Boolean = false): String = when (genre) {
@@ -33,6 +34,7 @@ enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.
         Genre.LARGEUR -> "${(10 + 80 * x).roundToInt()} %"
         Genre.ATTAQUE -> duree(.002f * 1500f.pow(x))
         Genre.DUREE -> duree(.005f * 2000f.pow(x))
+        Genre.LAG -> duree(.001f * 2000f.pow(x))
         Genre.CADENCE -> hertz(.2f * 120f.pow(x))
         Genre.GLISSE -> if (x < .01f) "arrêt" else duree(.01f * 150f.pow(x))
         Genre.LEVIER -> if (x > .5f) haut else bas
@@ -72,5 +74,9 @@ enum class Module(val titre: String, val court: String, val couleur: Long, val r
     MIXER("MIXER", "MIX", 0xFFE8E4DA, listOf(Reglage.M_VCF, Reglage.M_VCA, Reglage.VOLUME)),
     NOISE("NOISE", "NOISE", 0xFFB79AD9, listOf(Reglage.N_COLOR, Reglage.N_LEVEL)),
     SH("SAMPLE & HOLD", "S/H", 0xFFB79AD9, listOf(Reglage.SH_LEVEL, Reglage.SH_RATE)),
+    LAG("LAG", "LAG", 0xFF7FA8F0, listOf(Reglage.LAG_T)),
+    INV1("INVERTER 1", "INV 1", 0xFF7FA8F0, listOf(Reglage.VP1, Reglage.VP2, Reglage.VP3, Reglage.VP4)),
+    INV2("INVERTER 2", "INV 2", 0xFF7FA8F0, listOf(Reglage.VP5, Reglage.VP6)),
+    SWITCH("ELECTRONIC SWITCH", "SW", 0xFF7FA8F0, emptyList()),
     CLAVIER("CLAVIER", "CLAV.", 0xFFE8E4DA, listOf(Reglage.PORTA)),
 }

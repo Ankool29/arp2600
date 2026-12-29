@@ -42,13 +42,15 @@ import com.ankool29.synthe2600.modele.Module
 import com.ankool29.synthe2600.modele.Prise
 import com.ankool29.synthe2600.modele.Reglage
 import com.ankool29.synthe2600.modele.Sortie
+import com.ankool29.synthe2600.modele.entrees
 import com.ankool29.synthe2600.modele.sorties
 
 @Composable
 fun Panneau(m: Module, etat: Etat, places: PlacesPrises, modifier: Modifier) {
     Column(modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Panneau).padding(horizontal = 4.dp, vertical = 3.dp)) {
+        val seules = m.entrees.filter { it.sous == null }
         // La largeur minimale laisse la place au titre des petits panneaux
-        val large = maxOf((m.reglages.size + if (m.sorties.isEmpty()) 0 else 1) * 46, m.titre.length * 8 + 8)
+        val large = maxOf((m.reglages.size + (if (m.sorties.isEmpty()) 0 else 1) + (if (seules.isEmpty()) 0 else 1)) * 46, m.titre.length * 8 + 8)
         Texte(m.titre, Modifier.width(large.dp), Color(m.couleur), 11.sp, gras = true)
         Row(Modifier.width(large.dp).weight(1f)) {
             for (r in m.reglages) {
@@ -58,8 +60,12 @@ fun Panneau(m: Module, etat: Etat, places: PlacesPrises, modifier: Modifier) {
                     if (r.genre == Genre.LEVIER) Levier(r, m, etat, dessus) else Curseur(r, m, etat, dessus)
                     val e = Entree.parReglage[r]
                     // Sous la prise, un nom seulement si elle ne dépend pas du curseur
-                    if (e == null) Box(Modifier.height(36.dp)) else PriseFacade(e, if (e.nom.isEmpty()) "" else e.etiquette(etat.source(e)), etat, places, Modifier.fillMaxWidth().height(36.dp))
+                    if (e == null) Box(Modifier.height(36.dp)) else PriseFacade(e, if (e.nom.isEmpty()) "" else e.etiquette(etat.source(e)).substringAfter('\n'), etat, places, Modifier.fillMaxWidth().height(36.dp))
                 }
+            }
+            if (seules.isNotEmpty()) Column(Modifier.weight(1f).fillMaxHeight().padding(top = 3.dp)) {
+                Texte("ENTRÉE", Modifier.fillMaxWidth(), Gris, 8.sp, gras = true)
+                for (e in seules) PriseFacade(e, e.etiquette(etat.source(e)), etat, places, Modifier.fillMaxWidth().weight(1f))
             }
             if (m.sorties.isNotEmpty()) {
                 Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(Color(m.couleur).copy(alpha = .12f)).padding(top = 3.dp)) {
@@ -89,7 +95,7 @@ private fun PriseFacade(p: Prise, nom: String, etat: Etat, places: PlacesPrises,
     val dit = if (p is Entree) "Entrée ${p.but}" else "Sortie ${p.module.court} ${(p as Sortie).ici}"
     Column(modifier.clickable { etat.toucher(p) }.semantics { contentDescription = dit }, Arrangement.Center, Alignment.CenterHorizontally) {
         Canvas(Modifier.size(22.dp).onGloballyPositioned { places.poser(p, it) }) { dessinerPrise(p, etat, center, 9.5.dp.toPx()) }
-        if (nom.isNotEmpty()) Texte(nom, couleur = if (p is Entree && p in etat.cables) couleurCable(p) else Clair, taille = 8.sp, gras = p is Sortie)
+        if (nom.isNotEmpty()) Texte(nom, couleur = if (p is Entree && p in etat.cables) couleurCable(p) else Clair, taille = 8.sp, gras = p is Sortie, lignes = 2)
     }
 }
 

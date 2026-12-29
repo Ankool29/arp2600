@@ -102,8 +102,8 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
             VueCables(etat, ouvrir = { m -> cables = false; portee.launch { defile.scrollTo(places[m.ordinal]) } }, Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp))
             return@Column
         }
-        Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Bouton("CÂBLES", "Voir toutes les prises", Modifier.width(62.dp).fillMaxHeight()) { cables = true }
+        Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Bouton("CÂBLES", "Voir toutes les prises", Modifier.width(56.dp).fillMaxHeight()) { cables = true }
             for (m in Module.entries) {
                 // En couleur : le module est visible à l'écran
                 val visible by remember(m) { derivedStateOf { val g = places[m.ordinal]; largeur > 0 && g + 40 > defile.value && g + 120 < defile.value + largeur } }
@@ -111,11 +111,11 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(if (visible) Color(m.couleur).copy(alpha = .28f) else Panneau)
                         .clickable { portee.launch { defile.animateScrollTo(places[m.ordinal]) } }.semantics { contentDescription = "Aller à ${m.titre}" },
                     contentAlignment = Alignment.Center,
-                ) { Texte(m.court, couleur = if (visible) Color(m.couleur) else Gris, taille = 10.sp, gras = true) }
+                ) { Texte(m.court, couleur = if (visible) Color(m.couleur) else Gris, taille = 9.sp, gras = true) }
             }
             val branchee = (etat.choisie as? Entree)?.takeIf { it in etat.cables }
-            if (branchee != null) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(140.dp).fillMaxHeight(), actif = true) { etat.debrancher(branchee) }
-            else Affichage(etat, Modifier.width(140.dp).fillMaxHeight())
+            if (branchee != null) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(122.dp).fillMaxHeight(), actif = true) { etat.debrancher(branchee) }
+            else Affichage(etat, Modifier.width(122.dp).fillMaxHeight())
             Bouton("INIT", "Revenir au son de départ", Modifier.width(40.dp).fillMaxHeight()) {
                 etat.initialiser()
                 garder(false)

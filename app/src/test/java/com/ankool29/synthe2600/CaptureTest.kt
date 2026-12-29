@@ -93,7 +93,7 @@ class CaptureTest {
         fun glisser(a: Prise, b: Prise?) = vue.performTouchInput {
             val p = PlanPrises(width.toFloat(), height.toFloat(), density)
             val d = p.prises.getValue(a)
-            val f = b?.let { p.prises.getValue(it) } ?: Offset(d.x, d.y + 45 * density)
+            val f = b?.let { p.prises.getValue(it) } ?: Offset(d.x, d.y + 43 * density)
             down(d); repeat(5) { moveTo(d + (f - d) * ((it + 1) / 5f)) }; up()
         }
         fun toucher(a: Prise) = vue.performTouchInput { click(PlanPrises(width.toFloat(), height.toFloat(), density).prises.getValue(a)) }
@@ -115,8 +115,13 @@ class CaptureTest {
         assertTrue(Entree.V3_FM !in etat.cables)
         ecran.onNodeWithContentDescription("Revenir à la façade").performClick()
         capturer("7-facade")
+        etat.brancher(Entree.LAG, Sortie.SH); etat.brancher(Entree.SWA, Sortie.V1_SAW); etat.brancher(Entree.VP1, Sortie.ADSR); etat.brancher(Entree.F_ADSR, Sortie.INV1)
+        ecran.onNodeWithContentDescription("Aller à ELECTRONIC SWITCH").performClick()
+        capturer("8-tensions")
+        ecran.onNodeWithContentDescription("Voir toutes les prises").performClick()
+        capturer("9-cables")
         // Chaque prise a sa place, dans l'écran et sans chevauchement
-        val p = PlanPrises(2460f, 1000f, 3f)
+        val p = PlanPrises(2460f, 1010f, 3f)
         assertEquals(Entree.entries.size + Sortie.entries.size, p.prises.size)
         assertTrue(p.pas / 3 > 42)
         for ((prise, o) in p.prises) assertEquals(prise, p.priseSous(o))

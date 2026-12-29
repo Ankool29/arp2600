@@ -34,13 +34,15 @@ inline const float* defauts() {
 }
 
 // Prises de sortie et d'entrée. Les câbles enregistrés en dépendront : ajouter seulement à la fin.
-enum Sortie { S_RIEN, S_KBD, S_V1_SAW, S_V1_SQR, S_V2_TRI, S_V2_SAW, S_V2_PULSE, S_V2_SINE, S_V3_SAW, S_V3_PULSE, S_VCF, S_ADSR, S_AR, S_VCA, S_RING, S_NOISE, S_SH, S_CLOCK, S_GATE, S_TRIG, NB_SORTIES };
+enum Sortie { S_RIEN, S_KBD, S_V1_SAW, S_V1_SQR, S_V2_TRI, S_V2_SAW, S_V2_PULSE, S_V2_SINE, S_V3_SAW, S_V3_PULSE, S_VCF, S_ADSR, S_AR, S_VCA, S_RING, S_NOISE, S_SH, S_CLOCK, S_GATE, S_TRIG,
+    S_MOINS10, S_PLUS10, S_INV1, S_INV2, S_LAG, S_SWC, S_SWA, S_SWB, NB_SORTIES };
 enum Entree {
     E_V1_KBD, E_V1_SH, E_V1_ADSR, E_V1_FM,
     E_V2_KBD, E_V2_SH, E_V2_ADSR, E_V2_FM, E_V2_PWM,
     E_V3_KBD, E_V3_NOISE, E_V3_ADSR, E_V3_FM,
     E_F_RING, E_F_V1, E_F_V2, E_F_V3, E_F_NOISE, E_F_KBD, E_F_ADSR, E_F_LFO,
-    E_A_VCF, E_A_RING, E_A_AR, E_A_ADSR, E_M_VCF, E_M_VCA, E_R_V1, E_R_V2, E_SH, E_GATE, E_CLOCK, NB_ENTREES
+    E_A_VCF, E_A_RING, E_A_AR, E_A_ADSR, E_M_VCF, E_M_VCA, E_R_V1, E_R_V2, E_SH, E_GATE, E_CLOCK,
+    E_VP1, E_VP2, E_VP3, E_VP4, E_VP5, E_VP6, E_LAG, E_SWA, E_SWB, E_SWC, NB_ENTREES
 };
 /** Liaisons internes, d'après le manuel. */
 inline const uint8_t* usine() {
@@ -49,7 +51,8 @@ inline const uint8_t* usine() {
         S_KBD, S_SH, S_ADSR, S_V1_SQR, S_NOISE,
         S_KBD, S_NOISE, S_ADSR, S_V2_SINE,
         S_RING, S_V1_SQR, S_V2_PULSE, S_V3_SAW, S_NOISE, S_KBD, S_ADSR, S_V2_SINE,
-        S_VCF, S_RING, S_AR, S_ADSR, S_VCF, S_VCA, S_V1_SAW, S_V2_SINE, S_NOISE, S_CLOCK, S_RIEN};
+        S_VCF, S_RING, S_AR, S_ADSR, S_VCF, S_VCA, S_V1_SAW, S_V2_SINE, S_NOISE, S_CLOCK, S_RIEN,
+        S_RIEN, S_MOINS10, S_RIEN, S_KBD, S_RIEN, S_PLUS10, S_RIEN, S_RIEN, S_RIEN, S_RIEN};
     return u;
 }
 
@@ -120,6 +123,8 @@ public:
             somme += fir[i];
         }
         for (float& f : fir) f /= somme;
+        o[S_MOINS10] = -10.f;
+        o[S_PLUS10] = 10.f;
     }
 
     // --- Appelés depuis l'interface ---
@@ -191,6 +196,7 @@ private:
         kBruit = p[N_COLOR] > .99f ? 1.f : 1.f - std::exp(-6.2832f * fc);
         gBruit = 2.f * std::sqrt((2.f - kBruit) / kBruit) * q[N_LEVEL];  // même énergie quelle que soit la couleur
         glisse = p[PORTA] < .01f ? 1.f : coef(.01f * std::pow(150.f, p[PORTA]) / 4.f);
+        kLag = 1.f - std::exp(-4.f * invSur / (.001f * std::pow(2000.f, p[LAG_T])));  // 1 ms à 2 s
         volume = q[VOLUME];
 
         const uint32_t e = clavier.etat();
@@ -236,6 +242,7 @@ private:
         extHaut = haut;
         if (src[E_CLOCK] == S_RIEN ? tour : front) {
             const float x = in(E_SH);
+            versB = !versB;  // le commutateur change de côté à chaque coup d'horloge
             o[S_SH] = std::min(10.f, std::max(-10.f, x * q[SH_LEVEL] * 1.5f));
         }
         o[S_CLOCK] = phClock < .5f ? 10.f : 0.f;
@@ -262,6 +269,13 @@ private:
     float dt(float octaves) const { return std::min(.2f, std::max(1e-8f, exp2r(octaves) * invSur)); }
 
     float echantillon() {
+        // Tensions : chaque inverseur sort la somme de ses entrées, retournée
+        o[S_INV1] = borne(-(in(E_VP1) * p[VP1] + in(E_VP2) * p[VP2] + in(E_VP3) * p[VP3] + in(E_VP4) * p[VP4]));
+        o[S_INV2] = borne(-(in(E_VP5) * p[VP5] + in(E_VP6) * p[VP6]));
+        o[S_LAG] += (in(E_LAG) - o[S_LAG]) * kLag;
+        o[S_SWC] = in(versB ? E_SWB : E_SWA);
+        o[S_SWA] = versB ? 0.f : in(E_SWC);
+        o[S_SWB] = versB ? in(E_SWC) : 0.f;
         v2.pas(dt(base[1] + in(E_V2_KBD) + in(E_V2_SH) * q[V2_SH] + in(E_V2_ADSR) * q[V2_ADSR] + in(E_V2_FM) * q[V2_FM]),
                std::min(.95f, std::max(.05f, .1f + .8f * p[V2_PW] + in(E_V2_PWM) * q[V2_PWM] * .1f)));
         o[S_V2_TRI] = v2.tri;
@@ -331,7 +345,8 @@ private:
     float phClock = 0.f, dtClock = 0.f, rose = 0.f, kBruit = 1.f, gBruit = 0.f;
     uint32_t graine = 2600, coupsVus = 0;
     int bref = 0, trig = 0;
-    bool extHaut = false;
+    float kLag = 1.f;
+    bool extHaut = false, versB = false;
     bool ringDc = false, gateSh = false, porteKbd = false, portePrec = false, frappe = false, jouait = false;
 };
 }  // namespace a26
