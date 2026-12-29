@@ -5,15 +5,15 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-enum class Genre { POURCENT, FREQ, FREQ_FILTRE, FINE, LARGEUR, ATTAQUE, DUREE, CADENCE, GLISSE, LEVIER }
+enum class Genre { POURCENT, FREQ, FREQ_FILTRE, FINE, LARGEUR, ATTAQUE, DUREE, CADENCE, GLISSE, LEVIER, OCTAVES }
 
 /** Un curseur ou un levier. [nom] : sous le curseur ; pour une modulation, c'est la source reliée d'usine. */
 enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.POURCENT, val haut: String = "", val bas: String = "") {
     // Même ordre et mêmes valeurs que cpp/params.h
     VOLUME(.7f, "VOLUME"),
-    V1_FREQ(.3709f, "FREQ", Genre.FREQ), V1_FINE(.5f, "FINE", Genre.FINE), V1_SH(0f, "S/H"), V1_ADSR(0f, "ADSR"), V1_FM(0f, "VCO 2\nSINE"), V1_LF(0f, "PLAGE", Genre.LEVIER, "LF", "AUDIO"),
-    V2_FREQ(.3709f, "FREQ", Genre.FREQ), V2_FINE(.51f, "FINE", Genre.FINE), V2_PW(.5f, "PULSE\nWIDTH", Genre.LARGEUR), V2_SH(0f, "S/H"), V2_ADSR(0f, "ADSR"), V2_FM(0f, "VCO 1\nSQUARE"), V2_PWM(0f, "PWM\nNOISE"), V2_LF(0f, "PLAGE", Genre.LEVIER, "LF", "AUDIO"),
-    V3_FREQ(.2709f, "FREQ", Genre.FREQ), V3_FINE(.5f, "FINE", Genre.FINE), V3_PW(.5f, "PULSE\nWIDTH", Genre.LARGEUR), V3_NOISE(0f, "NOISE"), V3_ADSR(0f, "ADSR"), V3_FM(0f, "VCO 2\nSINE"), V3_LF(0f, "PLAGE", Genre.LEVIER, "LF", "AUDIO"),
+    V1_FREQ(.3709f, "FREQ", Genre.FREQ), V1_FINE(.5f, "FINE", Genre.FINE), V1_SH(0f, "S/H"), V1_ADSR(0f, "ADSR", Genre.OCTAVES), V1_FM(0f, "VCO 2\nSINE"), V1_LF(0f, "PLAGE", Genre.LEVIER, "LF", "AUDIO"),
+    V2_FREQ(.3709f, "FREQ", Genre.FREQ), V2_FINE(.51f, "FINE", Genre.FINE), V2_PW(.5f, "PULSE\nWIDTH", Genre.LARGEUR), V2_SH(0f, "S/H"), V2_ADSR(0f, "ADSR", Genre.OCTAVES), V2_FM(0f, "VCO 1\nSQUARE"), V2_PWM(0f, "PWM\nNOISE"), V2_LF(0f, "PLAGE", Genre.LEVIER, "LF", "AUDIO"),
+    V3_FREQ(.2709f, "FREQ", Genre.FREQ), V3_FINE(.5f, "FINE", Genre.FINE), V3_PW(.5f, "PULSE\nWIDTH", Genre.LARGEUR), V3_NOISE(0f, "NOISE"), V3_ADSR(0f, "ADSR", Genre.OCTAVES), V3_FM(0f, "VCO 2\nSINE"), V3_LF(0f, "PLAGE", Genre.LEVIER, "LF", "AUDIO"),
     F_FREQ(.45f, "FREQ", Genre.FREQ_FILTRE), F_FINE(.5f, "FINE", Genre.FINE), F_RES(.3f, "RESO-\nNANCE"), F_RING(0f, "RING\nMOD"), F_V1(.6f, "VCO 1\nSQUARE"), F_V2(.6f, "VCO 2\nPULSE"), F_V3(.7f, "VCO 3\nSAW"), F_NOISE(0f, "NOISE"), F_ADSR(.6f, "ADSR"), F_LFO(0f, "VCO 2\nSINE"),
     ADSR_A(.12f, "ATTACK", Genre.ATTAQUE), ADSR_D(.6f, "DECAY", Genre.DUREE), ADSR_S(.3f, "SUSTAIN"), ADSR_R(.5f, "RELEASE", Genre.DUREE), AR_A(.05f, "ATTACK", Genre.ATTAQUE), AR_R(.5f, "RELEASE", Genre.DUREE), GATE_SH(0f, "DÉPART", Genre.LEVIER, "S/H", "CLAVIER"),
     A_INIT(0f, "INITIAL\nGAIN"), A_VCF(.8f, "VCF"), A_RING(0f, "RING\nMOD"), A_AR(1f, "AR"), A_ADSR(0f, "ADSR"),
@@ -26,6 +26,7 @@ enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.
     /** Valeur lisible. [lf] : l'oscillateur est en basse fréquence. */
     fun texte(x: Float, lf: Boolean = false): String = when (genre) {
         Genre.POURCENT -> "${(x * 100).roundToInt()} %"
+        Genre.OCTAVES -> "${(x * 100).roundToInt()} %" + if (x > 0f) " · %.1f oct".format(10 * x.pow(4)) else ""
         Genre.FREQ -> if (lf) hertz(.03f * 1000f.pow(x)) else (10f * 2f.pow(10 * x)).let { hertz(it) + " · " + note(it) }
         Genre.FREQ_FILTRE -> hertz(10f * 2f.pow(10 * x))
         Genre.FINE -> "%+d cents".format(((x - .5f) * 600).roundToInt())

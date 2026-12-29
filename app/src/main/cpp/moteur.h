@@ -171,6 +171,8 @@ private:
             if (lf && brut[K[i]] == S_KBD) src[K[i]] = S_RIEN;
         }
         for (int i = 0; i < NB; ++i) q[i] = carre(p[i]);  // course des atténuateurs, plus fine en bas
+        // ADSR vers la hauteur : 10 octaves à fond, comme la machine, mais moins d'une octave à mi-course (sinon la note siffle)
+        for (int e : {V1_ADSR, V2_ADSR, V3_ADSR}) q[e] *= q[e];
         for (int e : {V1_SH, V1_ADSR, V1_FM, V2_SH, V2_ADSR, V2_FM, V3_NOISE, V3_ADSR, V3_FM, F_RING, F_V1, F_V2, F_V3, F_NOISE, F_ADSR, F_LFO, A_VCF, A_RING, M_VCF, M_VCA, R_V1, R_V2, N_LEVEL, SH_LEVEL})
             if (p[e] < .002f && cible[e].load(std::memory_order_relaxed) == 0.f) q[e] = 0.f;
         baseF = 3.321928f + 10.f * p[F_FREQ] + (p[F_FINE] - .5f) * .5f;

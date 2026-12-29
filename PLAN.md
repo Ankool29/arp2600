@@ -22,4 +22,5 @@
 ## Choix à valider à l'oreille ou non vérifiés
 - Durées : attaque 2 ms à 3 s, chute et relâchement 5 ms à 10 s. VCA exponentiel à 10 dB par volt.
 - En LF, le clavier ne commande plus la hauteur, sauf si un câble KBD CV est posé. Tensions : scie et pulse 0 à +10 V, triangle et sinus ±5 V.
+- Curseurs ADSR des VCO : course à la puissance 4, demandée après un sifflement (29/12/2026). 10 octaves à fond.
 - Clavier : la dernière touche gagne et relance l'ADSR. FREQ avance par demi-tons (la vraie machine est continue).
