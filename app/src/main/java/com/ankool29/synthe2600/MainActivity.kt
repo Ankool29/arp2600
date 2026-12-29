@@ -1,17 +1,38 @@
 package com.ankool29.synthe2600
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.ankool29.synthe2600.modele.Reglage
 import com.ankool29.synthe2600.ui.Instrument
 
 class MainActivity : ComponentActivity() {
     private lateinit var etat: Etat
+    private val demande = registerForActivityResult(ActivityResultContracts.RequestPermission()) { oui ->
+        if (oui) allumerMicro() else refuser("Sans l'autorisation, le micro reste coupé.")
+    }
+
+    private fun allumerMicro() { if (!Moteur.micro(true)) refuser("Le micro n'a pas pu s'ouvrir : une autre app l'utilise peut-être.") }
+
+    private fun refuser(raison: String) {
+        etat[Reglage.MICRO] = 0f
+        Toast.makeText(this, raison, Toast.LENGTH_LONG).show()
+    }
+
+    private fun changerMicro(oui: Boolean) {
+        if (!oui) Moteur.micro(false)
+        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) allumerMicro()
+        else demande.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,7 +45,9 @@ class MainActivity : ComponentActivity() {
         }
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         etat = Etat(getSharedPreferences("reglages", MODE_PRIVATE), Moteur::param, Moteur::cable)
+        etat.surMicro = ::changerMicro
         etat.toutEnvoyer()
+        Moteur.micro(false)
         Moteur.maintenir(false)
         setContent { Instrument(etat, Moteur::note, Moteur::maintenir) }
     }

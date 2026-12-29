@@ -5,7 +5,7 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-enum class Genre { POURCENT, FREQ, FREQ_FILTRE, FINE, LARGEUR, ATTAQUE, DUREE, CADENCE, GLISSE, LEVIER, OCTAVES, LAG }
+enum class Genre { POURCENT, FREQ, FREQ_FILTRE, FINE, LARGEUR, ATTAQUE, DUREE, CADENCE, GLISSE, LEVIER, OCTAVES, LAG, PAN }
 
 /** Un curseur ou un levier. [nom] : sous le curseur ; pour une modulation, c'est la source reliée d'usine. */
 enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.POURCENT, val haut: String = "", val bas: String = "") {
@@ -22,7 +22,8 @@ enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.
     N_COLOR(1f, "COLOR"), N_LEVEL(.8f, "LEVEL"),
     SH_LEVEL(.8f, "NOISE"), SH_RATE(.6f, "RATE", Genre.CADENCE),
     PORTA(0f, "GLISSE", Genre.GLISSE),
-    VP1(1f, "IN 1"), VP2(0f, "−10 V"), VP3(1f, "IN 3"), VP4(0f, "KBD"), VP5(1f, "IN 5"), VP6(0f, "+10 V"), LAG_T(.7f, "TIME", Genre.LAG);
+    VP1(1f, "IN 1"), VP2(0f, "−10 V"), VP3(1f, "IN 3"), VP4(0f, "KBD"), VP5(1f, "IN 5"), VP6(0f, "+10 V"), LAG_T(.7f, "TIME", Genre.LAG),
+    MICRO(0f, "MICRO", Genre.LEVIER, "ON", "OFF"), PRE_G(.5f, "GAIN"), ENV_L(1f, "PREAMP"), PAN(.5f, "PAN", Genre.PAN), REV_L(0f, "LEFT"), REV_R(0f, "RIGHT"), F_TYPE(0f, "TYPE", Genre.LEVIER, "4072", "4012");
 
     /** Valeur lisible. [lf] : l'oscillateur est en basse fréquence. */
     fun texte(x: Float, lf: Boolean = false): String = when (genre) {
@@ -35,6 +36,7 @@ enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.
         Genre.ATTAQUE -> duree(.002f * 1500f.pow(x))
         Genre.DUREE -> duree(.005f * 2000f.pow(x))
         Genre.LAG -> duree(.001f * 2000f.pow(x))
+        Genre.PAN -> ((x - .5f) * 200).roundToInt().let { if (it == 0) "centre" else if (it < 0) "gauche ${-it} %" else "droite $it %" }
         Genre.CADENCE -> hertz(.2f * 120f.pow(x))
         Genre.GLISSE -> if (x < .01f) "arrêt" else duree(.01f * 150f.pow(x))
         Genre.LEVIER -> if (x > .5f) haut else bas
@@ -67,16 +69,29 @@ enum class Module(val titre: String, val court: String, val couleur: Long, val r
     VCO1("VCO 1", "VCO 1", 0xFFF2A541, listOf(Reglage.V1_FREQ, Reglage.V1_FINE, Reglage.V1_LF, Reglage.V1_SH, Reglage.V1_ADSR, Reglage.V1_FM)),
     VCO2("VCO 2", "VCO 2", 0xFFF2A541, listOf(Reglage.V2_FREQ, Reglage.V2_FINE, Reglage.V2_LF, Reglage.V2_PW, Reglage.V2_SH, Reglage.V2_ADSR, Reglage.V2_FM, Reglage.V2_PWM)),
     VCO3("VCO 3", "VCO 3", 0xFFF2A541, listOf(Reglage.V3_FREQ, Reglage.V3_FINE, Reglage.V3_LF, Reglage.V3_PW, Reglage.V3_NOISE, Reglage.V3_ADSR, Reglage.V3_FM)),
-    VCF("VCF · FILTRE", "VCF", 0xFF6FC3C9, listOf(Reglage.F_FREQ, Reglage.F_FINE, Reglage.F_RES, Reglage.F_RING, Reglage.F_V1, Reglage.F_V2, Reglage.F_V3, Reglage.F_NOISE, Reglage.F_ADSR, Reglage.F_LFO)),
+    VCF("VCF · FILTRE", "VCF", 0xFF6FC3C9, listOf(Reglage.F_FREQ, Reglage.F_FINE, Reglage.F_RES, Reglage.F_TYPE, Reglage.F_RING, Reglage.F_V1, Reglage.F_V2, Reglage.F_V3, Reglage.F_NOISE, Reglage.F_ADSR, Reglage.F_LFO)),
     ADSR("ADSR", "ADSR", 0xFF9CCB7A, listOf(Reglage.ADSR_A, Reglage.ADSR_D, Reglage.ADSR_S, Reglage.ADSR_R)),
     AR("AR", "AR", 0xFF9CCB7A, listOf(Reglage.AR_A, Reglage.AR_R, Reglage.GATE_SH)),
     VCA("VCA", "VCA", 0xFFE8836B, listOf(Reglage.A_INIT, Reglage.A_VCF, Reglage.A_RING, Reglage.A_AR, Reglage.A_ADSR)),
-    MIXER("MIXER", "MIX", 0xFFE8E4DA, listOf(Reglage.M_VCF, Reglage.M_VCA, Reglage.VOLUME)),
+    MIXER("MIXER", "MIX", 0xFFE8E4DA, listOf(Reglage.M_VCF, Reglage.M_VCA, Reglage.PAN, Reglage.VOLUME)),
+    REVERB("REVERB", "REV", 0xFFE8E4DA, listOf(Reglage.REV_L, Reglage.REV_R)),
     NOISE("NOISE", "NOISE", 0xFFB79AD9, listOf(Reglage.N_COLOR, Reglage.N_LEVEL)),
     SH("SAMPLE & HOLD", "S/H", 0xFFB79AD9, listOf(Reglage.SH_LEVEL, Reglage.SH_RATE)),
     LAG("LAG", "LAG", 0xFF7FA8F0, listOf(Reglage.LAG_T)),
     INV1("INVERTER 1", "INV 1", 0xFF7FA8F0, listOf(Reglage.VP1, Reglage.VP2, Reglage.VP3, Reglage.VP4)),
     INV2("INVERTER 2", "INV 2", 0xFF7FA8F0, listOf(Reglage.VP5, Reglage.VP6)),
     SWITCH("ELECTRONIC SWITCH", "SW", 0xFF7FA8F0, emptyList()),
+    PREAMP("PREAMP · ENV. FOLLOWER", "MICRO", 0xFFE79BC0, listOf(Reglage.MICRO, Reglage.PRE_G, Reglage.ENV_L)),
     CLAVIER("CLAVIER", "CLAV.", 0xFFE8E4DA, listOf(Reglage.PORTA)),
+}
+
+/** Barre du haut : un onglet par module, ou pour deux modules voisins. */
+val ONGLETS: List<Pair<String, List<Module>>> = Module.entries.mapNotNull {
+    when (it) {
+        Module.ADSR -> "ENV" to listOf(Module.ADSR, Module.AR)
+        Module.MIXER -> "MIX" to listOf(Module.MIXER, Module.REVERB)
+        Module.INV1 -> "INV" to listOf(Module.INV1, Module.INV2)
+        Module.AR, Module.REVERB, Module.INV2 -> null
+        else -> it.court to listOf(it)
+    }
 }

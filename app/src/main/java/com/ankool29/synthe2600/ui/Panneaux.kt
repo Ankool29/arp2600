@@ -125,6 +125,7 @@ private fun Curseur(r: Reglage, m: Module, etat: Etat, modifier: Modifier) {
                     etat[r] = when {
                         r.genre == Genre.FREQ && !etat.enLf(r) -> Reglage.demiTon(x)
                         r.genre == Genre.FINE && x in .49f.. .51f -> .5f
+                        r.genre == Genre.PAN && x in .47f.. .53f -> .5f
                         else -> x
                     }
                 }
@@ -145,7 +146,7 @@ private fun Curseur(r: Reglage, m: Module, etat: Etat, modifier: Modifier) {
             val f = 5.dp.toPx()
             drawRoundRect(Color(0xFF0B0C0E), Offset(c - f / 2, haut - f), Size(f, course + 2 * f), CornerRadius(f / 2))
             // Partie allumée : depuis le bas, ou depuis le centre pour FINE
-            val origine = if (r.genre == Genre.FINE) haut + course / 2 else haut + course
+            val origine = if (r.genre == Genre.FINE || r.genre == Genre.PAN) haut + course / 2 else haut + course
             drawLine(couleur, Offset(c, origine), Offset(c, y), 2.5.dp.toPx())
             val l = 13.dp.toPx()
             drawRoundRect(Color(0x66000000), Offset(c - l, y - h / 2 + 2.dp.toPx()), Size(2 * l, h), CornerRadius(3.dp.toPx()))

@@ -19,6 +19,8 @@ enum class Sortie(override val module: Module, val nom: String, val court: Strin
     MOINS10(Module.INV1, "−10 V", "−10 V"), PLUS10(Module.INV2, "+10 V", "+10 V"),
     INV1(Module.INV1, "INV 1", "INV 1", "OUT"), INV2(Module.INV2, "INV 2", "INV 2", "OUT"), LAG(Module.LAG, "LAG", "LAG", "OUT"),
     SWC(Module.SWITCH, "SWITCH\nA / B", "SW A/B", "A / B"), SWA(Module.SWITCH, "SWITCH\nC → A", "SW C→A", "C → A"), SWB(Module.SWITCH, "SWITCH\nC → B", "SW C→B", "C → B"),
+    PREAMP(Module.PREAMP, "PREAMP", "PREAMP", "PREAMP"), ENVF(Module.PREAMP, "ENV\nFOLL", "ENV FOLL"),
+    MIX(Module.MIXER, "MIXER", "MIXER", "OUT"), REVERB(Module.REVERB, "REVERB", "REVERB", "OUT"),
 }
 
 /**
@@ -39,8 +41,9 @@ enum class Entree(override val module: Module, val usine: Sortie, val sous: Regl
     GATE(Module.AR, Sortie.CLOCK, Reglage.GATE_SH, "GATE"), CLOCK(Module.SH, Sortie.RIEN, Reglage.SH_RATE, "EXT CLK"),
     VP1(Module.INV1, Sortie.RIEN, Reglage.VP1), VP2(Module.INV1, Sortie.MOINS10, Reglage.VP2), VP3(Module.INV1, Sortie.RIEN, Reglage.VP3), VP4(Module.INV1, Sortie.KBD, Reglage.VP4),
     VP5(Module.INV2, Sortie.RIEN, Reglage.VP5), VP6(Module.INV2, Sortie.PLUS10, Reglage.VP6),
-    LAG(Module.LAG, Sortie.RIEN, Reglage.LAG_T, "IN"),
-    SWA(Module.SWITCH, Sortie.RIEN, null, "A"), SWB(Module.SWITCH, Sortie.RIEN, null, "B"), SWC(Module.SWITCH, Sortie.RIEN, null, "C");
+    LAG(Module.LAG, Sortie.ENVF, Reglage.LAG_T, "IN"),
+    SWA(Module.SWITCH, Sortie.RIEN, null, "A"), SWB(Module.SWITCH, Sortie.RIEN, null, "B"), SWC(Module.SWITCH, Sortie.RIEN, null, "C"),
+    ENVF(Module.PREAMP, Sortie.PREAMP, Reglage.ENV_L), PAN(Module.MIXER, Sortie.MIX, Reglage.PAN, "PAN IN"), REVERB(Module.REVERB, Sortie.MIX, null, "IN");
 
     /** Curseur qui dose l'entrée, s'il y en a un. */
     val niveau get() = sous.takeIf { nom.isEmpty() }

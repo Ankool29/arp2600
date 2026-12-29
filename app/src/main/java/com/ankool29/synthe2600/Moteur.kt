@@ -6,6 +6,7 @@ object Moteur {
 
     external fun demarrer(): Boolean
     external fun arreter()
+    external fun micro(oui: Boolean): Boolean
     external fun param(numero: Int, valeur: Float)
     external fun cable(entree: Int, sortie: Int)
     external fun note(note: Int, enfoncee: Boolean)

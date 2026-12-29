@@ -4,9 +4,9 @@
    Bruit, ring modulator et sample & hold déjà présents, car des curseurs de l'étape 1 en dépendent.
 2. Façade définitive : vue d'ensemble, accès par module, câbles (testée le 29/12/2026).
    Toucher une prise puis l'autre, ou glisser dans la vue CÂBLES. Une sortie peut alimenter plusieurs entrées. « 0 V » coupe une liaison d'usine.
-3. Lag, inverseurs-mélangeurs, commutateur électronique (écrite, à tester). Multiples inutiles : une sortie alimente plusieurs entrées.
+3. Lag, inverseurs-mélangeurs, commutateur électronique (validée le 29/12/2026). Multiples inutiles : une sortie alimente plusieurs entrées.
    Ajouts : curseurs sur IN 1, 3 et 5 (à fond au départ, donc comme la machine), prises +10 V et −10 V.
-4. Réverbe à ressort et stéréo (PAN), entrée micro (préampli, suiveur d'enveloppe), filtre 4072
+4. Réverbe à ressort et stéréo (PAN), entrée micro (préampli, suiveur d'enveloppe), filtre 4072 (écrite, à tester)
 5. Imperfections analogiques, presets, enregistrement WAV, MIDI
 6. Plugin MPC One+ (demandé le 29/12/2026) : à faire quand les réglages sont figés, car leur ordre ne pourra plus changer ensuite.
    Reprendre `mpc/` de Lyra9. MPC One+ : Cortex-A17 32 bits, mesurer la charge ; `A26_SUR=2` divise le calcul par deux.
@@ -24,5 +24,7 @@
 - Durées : attaque 2 ms à 3 s, chute et relâchement 5 ms à 10 s. VCA exponentiel à 10 dB par volt.
 - En LF, le clavier ne commande plus la hauteur, sauf si un câble KBD CV est posé. Tensions : scie et pulse 0 à +10 V, triangle et sinus ±5 V.
 - Curseurs ADSR des VCO : course à la puissance 4, demandée après un sifflement (29/12/2026). 10 octaves à fond.
-- Commutateur : change de côté à chaque coup d'horloge (interne ou EXT CLK). Lag 1 ms à 2 s. À l'étape 4, relier d'usine LAG IN au suiveur d'enveloppe.
+- Commutateur : change de côté à chaque coup d'horloge (interne ou EXT CLK). Lag 1 ms à 2 s.
+- Réverbe : deux ressorts simulés (Välimäki, Parker, Abel 2010), environ 2 à 3 s, coupée vers 4,6 kHz. Suiveur : 1 V de crête donne 5 V.
+- 4072 : limite à 12 kHz (documentée) ; saturation par étage et résonance tardive : choix d'après des descriptions, sans mesure.
 - Clavier : la dernière touche gagne et relance l'ADSR. FREQ avance par demi-tons (la vraie machine est continue).

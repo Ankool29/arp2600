@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.ankool29.synthe2600.Etat
 import com.ankool29.synthe2600.modele.Entree
 import com.ankool29.synthe2600.modele.Module
+import com.ankool29.synthe2600.modele.ONGLETS
 import com.ankool29.synthe2600.modele.Reglage
 import com.ankool29.synthe2600.modele.Sortie
 import kotlinx.coroutines.launch
@@ -104,14 +105,15 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
         }
         Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             Bouton("CÂBLES", "Voir toutes les prises", Modifier.width(56.dp).fillMaxHeight()) { cables = true }
-            for (m in Module.entries) {
+            for ((nom, groupe) in ONGLETS) {
+                val m = groupe[0]
                 // En couleur : le module est visible à l'écran
-                val visible by remember(m) { derivedStateOf { val g = places[m.ordinal]; largeur > 0 && g + 40 > defile.value && g + 120 < defile.value + largeur } }
+                val visible by remember(m) { derivedStateOf { groupe.any { val g = places[it.ordinal]; largeur > 0 && g + 40 > defile.value && g + 120 < defile.value + largeur } } }
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(if (visible) Color(m.couleur).copy(alpha = .28f) else Panneau)
                         .clickable { portee.launch { defile.animateScrollTo(places[m.ordinal]) } }.semantics { contentDescription = "Aller à ${m.titre}" },
                     contentAlignment = Alignment.Center,
-                ) { Texte(m.court, couleur = if (visible) Color(m.couleur) else Gris, taille = 9.sp, gras = true) }
+                ) { Texte(nom, couleur = if (visible) Color(m.couleur) else Gris, taille = 9.sp, gras = true) }
             }
             val branchee = (etat.choisie as? Entree)?.takeIf { it in etat.cables }
             if (branchee != null) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(122.dp).fillMaxHeight(), actif = true) { etat.debrancher(branchee) }

@@ -14,13 +14,16 @@ import com.ankool29.synthe2600.modele.Sortie
 /** Réglages et câbles affichés à l'écran, envoyés au moteur et gardés d'une fois sur l'autre (par nom). */
 class Etat(private val memoire: SharedPreferences?, private val envoyer: (Int, Float) -> Unit, private val cabler: (Int, Int) -> Unit = { _, _ -> }) {
     private val valeurs = Reglage.entries.map { r ->
-        mutableFloatStateOf(memoire?.getFloat(r.name, Float.NaN)?.takeIf { it in 0f..1f } ?: r.depart)
+        mutableFloatStateOf(memoire?.getFloat(r.name, Float.NaN)?.takeIf { it in 0f..1f && r != Reglage.MICRO } ?: r.depart) // micro toujours coupé au départ
     }
 
     /** Câbles posés : entrée vers sortie. Une sortie peut servir plusieurs fois. */
     val cables = mutableStateMapOf<Entree, Sortie>().apply {
         for (e in Entree.entries) memoire?.getString("cable ${e.name}", null)?.let { nom -> Sortie.entries.find { it.name == nom } }?.let { put(e, it) }
     }
+
+    /** Appelé quand le micro est allumé ou éteint. */
+    var surMicro: (Boolean) -> Unit = {}
 
     /** Dernier réglage touché, affiché dans la barre. */
     var touche by mutableStateOf<Reglage?>(null)
@@ -34,8 +37,10 @@ class Etat(private val memoire: SharedPreferences?, private val envoyer: (Int, F
     operator fun get(r: Reglage) = valeurs[r.ordinal].floatValue
 
     operator fun set(r: Reglage, x: Float) {
+        val avant = this[r]
         valeurs[r.ordinal].floatValue = x.coerceIn(0f, 1f)
         envoyer(r.ordinal, this[r])
+        if (r == Reglage.MICRO && avant != this[r]) surMicro(this[r] > .5f)
     }
 
     /** Source réellement reliée à une entrée, câble ou liaison d'usine. */

@@ -77,10 +77,10 @@ class PlanPrises(largeur: Float, hauteur: Float, private val dp: Float) {
 
     init {
         val rangs = listOf(
-            listOf(Module.VCO1, Module.VCO2, Module.RING),
+            listOf(Module.PREAMP, Module.LAG, Module.VCO1, Module.VCO2),
             listOf(Module.VCO3, Module.VCF, Module.ADSR, Module.AR),
-            listOf(Module.VCA, Module.MIXER, Module.NOISE, Module.SH, Module.CLAVIER),
-            listOf(Module.LAG, Module.INV1, Module.INV2, Module.SWITCH),
+            listOf(Module.RING, Module.VCA, Module.MIXER, Module.REVERB, Module.NOISE, Module.SH),
+            listOf(Module.INV1, Module.INV2, Module.SWITCH, Module.CLAVIER),
         )
         val ecart = 5 * dp
         fun nb(m: Module) = m.entrees.size + m.sorties.size

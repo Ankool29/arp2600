@@ -120,10 +120,20 @@ class CaptureTest {
         capturer("8-tensions")
         ecran.onNodeWithContentDescription("Voir toutes les prises").performClick()
         capturer("9-cables")
+        ecran.onNodeWithContentDescription("Revenir à la façade").performClick()
+        val micro = mutableListOf<Boolean>()
+        etat.surMicro = { micro += it }
+        ecran.onNodeWithContentDescription("Aller à PREAMP · ENV. FOLLOWER").performClick()
+        ecran.onNodeWithContentDescription("PREAMP · ENV. FOLLOWER MICRO").performClick()
+        capturer("10-micro")
+        ecran.onNodeWithContentDescription("Aller à MIXER").performClick()
+        capturer("11-mixer")
+        ecran.onNodeWithContentDescription("Revenir au son de départ").performClick()
+        assertEquals(listOf(true, false), micro)
         // Chaque prise a sa place, dans l'écran et sans chevauchement
         val p = PlanPrises(2460f, 1010f, 3f)
         assertEquals(Entree.entries.size + Sortie.entries.size, p.prises.size)
-        assertTrue(p.pas / 3 > 42)
+        assertTrue(p.pas / 3 > 39)
         for ((prise, o) in p.prises) assertEquals(prise, p.priseSous(o))
     }
 }

@@ -4,7 +4,8 @@ Synthé semi-modulaire Android inspiré de l'ARP 2600, pour l'usage personnel de
 Il n'a que son téléphone (Samsung Galaxy S25 Ultra) : tout est construit par GitHub Actions.
 
 ## Technique
-- Moteur C++ sans dépendance : `app/src/main/cpp/moteur.h` (son), `clavier.h` (note jouée), `params.h` (réglages 0..1, ordre et départs). `jni.cpp` : sortie Oboe.
+- Moteur C++ sans dépendance : `app/src/main/cpp/moteur.h` (son), `clavier.h` (note jouée), `params.h` (réglages 0..1, ordre et départs), `ressort.h` (réverbe). `jni.cpp` : sortie et micro Oboe.
+  Micro : `Reglage.MICRO`, jamais mémorisé ; `MainActivity` demande l'autorisation. Allumer ou éteindre rouvre les deux flux.
   Tout en volts, échantillon par échantillon, suréchantillonné 4 fois. Les conversions des réglages sont dans le moteur, pour que l'app et le plugin MPC les partagent.
 - Câblage : chaque entrée (`Entree`) lit une sortie (`Sortie`) ; `cable(entree, sortie)`, liaisons d'usine dans `usine()`. Mêmes prises, même ordre dans `modele/Cables.kt` (vérifié par test).
 - Interface Kotlin + Compose, en paysage : `ui/Instrument.kt`, `ui/Panneaux.kt`, `ui/Clavier.kt`, `ui/Cables.kt` (vue d'ensemble des prises, dessin des câbles). `modele/Reglages.kt` : même ordre et mêmes départs que `params.h` (vérifié par test).
