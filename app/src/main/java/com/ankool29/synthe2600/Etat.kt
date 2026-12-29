@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.ankool29.synthe2600.modele.Entree
 import com.ankool29.synthe2600.modele.Prise
 import com.ankool29.synthe2600.modele.Reglage
+import com.ankool29.synthe2600.modele.Son
 import com.ankool29.synthe2600.modele.Sortie
 
 /** Réglages et câbles affichés à l'écran, envoyés au moteur et gardés d'une fois sur l'autre (par nom). */
@@ -79,13 +80,22 @@ class Etat(private val memoire: SharedPreferences?, private val envoyer: (Int, F
         Entree.entries.forEach { cabler(it.ordinal, cables[it]?.ordinal ?: -1) }
     }
 
-    /** Son de départ, sans câble. Le volume ne bouge pas. */
-    fun initialiser() {
-        for (r in Reglage.entries) if (r != Reglage.VOLUME) this[r] = r.depart
-        cables.keys.toList().forEach(::debrancher)
+    /** Réglages et câbles d'un son. Volume et micro n'en font pas partie. */
+    fun photo() = Son(FloatArray(Reglage.entries.size) { valeurs[it].floatValue }, cables.toMap())
+
+    fun appliquer(son: Son) {
+        for (r in Reglage.entries) if (r !in Son.HORS) this[r] = son.valeurs[r.ordinal]
+        (cables.keys - son.cables.keys).forEach(::debrancher)
+        for ((e, s) in son.cables) brancher(e, s)
         touche = null
         choisie = null
         entree = null
+    }
+
+    /** Son de départ, sans câble, micro coupé. Le volume ne bouge pas. */
+    fun initialiser() {
+        appliquer(Son.DEPART)
+        this[Reglage.MICRO] = 0f
     }
 
     fun enregistrer() {

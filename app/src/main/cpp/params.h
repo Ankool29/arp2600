@@ -14,4 +14,5 @@
     P(SH_LEVEL, .8f) P(SH_RATE, .6f) \
     P(PORTA, 0.f) \
     P(VP1, 1.f) P(VP2, 0.f) P(VP3, 1.f) P(VP4, 0.f) P(VP5, 1.f) P(VP6, 0.f) P(LAG_T, .7f) \
-    P(MICRO, 0.f) P(PRE_G, .5f) P(ENV_L, 1.f) P(PAN, .5f) P(REV_L, 0.f) P(REV_R, 0.f) P(F_TYPE, 0.f)
+    P(MICRO, 0.f) P(PRE_G, .5f) P(ENV_L, 1.f) P(PAN, .5f) P(REV_L, 0.f) P(REV_R, 0.f) P(F_TYPE, 0.f) \
+    P(ANALOG, .3f)

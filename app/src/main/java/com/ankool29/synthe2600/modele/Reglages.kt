@@ -23,7 +23,8 @@ enum class Reglage(val depart: Float, val nom: String, val genre: Genre = Genre.
     SH_LEVEL(.8f, "NOISE"), SH_RATE(.6f, "RATE", Genre.CADENCE),
     PORTA(0f, "GLISSE", Genre.GLISSE),
     VP1(1f, "IN 1"), VP2(0f, "−10 V"), VP3(1f, "IN 3"), VP4(0f, "KBD"), VP5(1f, "IN 5"), VP6(0f, "+10 V"), LAG_T(.7f, "TIME", Genre.LAG),
-    MICRO(0f, "MICRO", Genre.LEVIER, "ON", "OFF"), PRE_G(.5f, "GAIN"), ENV_L(1f, "PREAMP"), PAN(.5f, "PAN", Genre.PAN), REV_L(0f, "LEFT"), REV_R(0f, "RIGHT"), F_TYPE(0f, "TYPE", Genre.LEVIER, "4072", "4012");
+    MICRO(0f, "MICRO", Genre.LEVIER, "ON", "OFF"), PRE_G(.5f, "GAIN"), ENV_L(1f, "PREAMP"), PAN(.5f, "PAN", Genre.PAN), REV_L(0f, "LEFT"), REV_R(0f, "RIGHT"), F_TYPE(0f, "TYPE", Genre.LEVIER, "4072", "4012"),
+    ANALOG(.3f, "ANALOG");
 
     /** Valeur lisible. [lf] : l'oscillateur est en basse fréquence. */
     fun texte(x: Float, lf: Boolean = false): String = when (genre) {
@@ -73,7 +74,7 @@ enum class Module(val titre: String, val court: String, val couleur: Long, val r
     ADSR("ADSR", "ADSR", 0xFF9CCB7A, listOf(Reglage.ADSR_A, Reglage.ADSR_D, Reglage.ADSR_S, Reglage.ADSR_R)),
     AR("AR", "AR", 0xFF9CCB7A, listOf(Reglage.AR_A, Reglage.AR_R, Reglage.GATE_SH)),
     VCA("VCA", "VCA", 0xFFE8836B, listOf(Reglage.A_INIT, Reglage.A_VCF, Reglage.A_RING, Reglage.A_AR, Reglage.A_ADSR)),
-    MIXER("MIXER", "MIX", 0xFFE8E4DA, listOf(Reglage.M_VCF, Reglage.M_VCA, Reglage.PAN, Reglage.VOLUME)),
+    MIXER("MIXER", "MIX", 0xFFE8E4DA, listOf(Reglage.M_VCF, Reglage.M_VCA, Reglage.PAN, Reglage.VOLUME, Reglage.ANALOG)),
     REVERB("REVERB", "REV", 0xFFE8E4DA, listOf(Reglage.REV_L, Reglage.REV_R)),
     NOISE("NOISE", "NOISE", 0xFFB79AD9, listOf(Reglage.N_COLOR, Reglage.N_LEVEL)),
     SH("SAMPLE & HOLD", "S/H", 0xFFB79AD9, listOf(Reglage.SH_LEVEL, Reglage.SH_RATE)),

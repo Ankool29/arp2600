@@ -12,11 +12,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.ankool29.synthe2600.modele.Midi
 import com.ankool29.synthe2600.modele.Reglage
 import com.ankool29.synthe2600.ui.Instrument
 
 class MainActivity : ComponentActivity() {
     private lateinit var etat: Etat
+    private lateinit var rec: Enregistreur
+    private lateinit var midi: ClaviersMidi
+    private var hold = false
+    private var pedale = false
     private val demande = registerForActivityResult(ActivityResultContracts.RequestPermission()) { oui ->
         if (oui) allumerMicro() else refuser("Sans l'autorisation, le micro reste coupé.")
     }
@@ -49,12 +54,19 @@ class MainActivity : ComponentActivity() {
         etat.toutEnvoyer()
         Moteur.micro(false)
         Moteur.maintenir(false)
-        setContent { Instrument(etat, Moteur::note, Moteur::maintenir) }
+        val presets = Presets(filesDir, etat, getSharedPreferences("reglages", MODE_PRIVATE))
+        rec = Enregistreur(applicationContext)
+        rec.recuperer()
+        midi = ClaviersMidi(this, { Midi(Moteur::note, Moteur::molette) { bas -> runOnUiThread { pedale = bas; Moteur.maintenir(hold || pedale) } } }) {
+            Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
+        }
+        setContent { Instrument(etat, Moteur::note, { hold = it; Moteur.maintenir(hold || pedale) }, presets, rec.vue) }
     }
 
     override fun onStart() {
         super.onStart()
         Moteur.demarrer()
+        midi.ouvrir()
     }
 
     /** Les doigts sont transmis sans attendre l'image suivante. */
@@ -67,6 +79,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         etat.enregistrer()
+        rec.arreter()
+        midi.fermer()
         Moteur.toutLacher()
         Moteur.arreter()
         super.onStop()

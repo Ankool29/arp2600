@@ -12,4 +12,9 @@ object Moteur {
     external fun note(note: Int, enfoncee: Boolean)
     external fun maintenir(oui: Boolean)
     external fun toutLacher()
+    external fun molette(demiTons: Float)
+    external fun frequence(): Int
+    external fun enregistrer(oui: Boolean)
+    external fun aDeborde(): Boolean
+    external fun lireEnregistrement(cible: FloatArray): Int
 }

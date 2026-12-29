@@ -9,6 +9,9 @@ Il n'a que son téléphone (Samsung Galaxy S25 Ultra) : tout est construit par G
   Tout en volts, échantillon par échantillon, suréchantillonné 4 fois. Les conversions des réglages sont dans le moteur, pour que l'app et le plugin MPC les partagent.
 - Câblage : chaque entrée (`Entree`) lit une sortie (`Sortie`) ; `cable(entree, sortie)`, liaisons d'usine dans `usine()`. Mêmes prises, même ordre dans `modele/Cables.kt` (vérifié par test).
 - Interface Kotlin + Compose, en paysage : `ui/Instrument.kt`, `ui/Panneaux.kt`, `ui/Clavier.kt`, `ui/Cables.kt` (vue d'ensemble des prises, dessin des câbles). `modele/Reglages.kt` : même ordre et mêmes départs que `params.h` (vérifié par test).
+- Sons : `modele/Son.kt` (réglages + câbles en texte), `Presets.kt` (usine et utilisateur, `presets.txt`), `Enregistreur.kt` + `modele/Wav.kt` (WAV stéréo 24 bits dans Musique/2600), `ui/Fenetres.kt`.
+- MIDI : `modele/Midi.kt` (décodage), `ClaviersMidi.kt` (appareils USB, connexion automatique).
+- `tests-moteur/presets.py` traduit les presets d'usine en C++ pour vérifier leur niveau ; à réutiliser pour le plugin MPC.
 - Tests : `tests-moteur/lancer.sh` (g++), `ReglagesTest`, `CaptureTest` (écrans dans l'artefact « rapports-tests »).
 - APK : https://github.com/Ankool29/arp2600/releases/download/latest/2600.apk
 - Ne jamais changer `app/debug.keystore`. Réglages, sorties et entrées : ajouter seulement à la fin.

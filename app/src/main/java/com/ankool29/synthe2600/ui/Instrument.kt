@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -49,6 +51,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ankool29.synthe2600.Etat
+import com.ankool29.synthe2600.Presets
+import com.ankool29.synthe2600.VueRec
 import com.ankool29.synthe2600.modele.Entree
 import com.ankool29.synthe2600.modele.Module
 import com.ankool29.synthe2600.modele.ONGLETS
@@ -79,7 +83,11 @@ fun Bouton(texte: String, description: String, modifier: Modifier = Modifier, ac
 
 /** Écran entier : barre des modules, façade qui défile de gauche à droite, clavier. */
 @Composable
-fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) -> Unit) {
+fun Instrument(
+    etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) -> Unit,
+    presets: Presets = remember { Presets(null, etat, null) }, rec: VueRec = remember { VueRec() },
+) {
+    var fenetre by remember { mutableStateOf(Fenetre.AUCUNE) }
     val defile = rememberScrollState()
     val portee = rememberCoroutineScope()
     val places = remember { IntArray(Module.entries.size) }
@@ -91,6 +99,7 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
     val prises = remember { PlacesPrises() }
     fun garder(oui: Boolean) { hold = oui; maintenir(oui) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Fond).displayCutoutPadding().padding(horizontal = 6.dp)) {
         if (cables) {
             BackHandler { cables = false }
@@ -116,12 +125,10 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
                 ) { Texte(nom, couleur = if (visible) Color(m.couleur) else Gris, taille = 9.sp, gras = true) }
             }
             val branchee = (etat.choisie as? Entree)?.takeIf { it in etat.cables }
-            if (branchee != null) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(122.dp).fillMaxHeight(), actif = true) { etat.debrancher(branchee) }
-            else Affichage(etat, Modifier.width(122.dp).fillMaxHeight())
-            Bouton("INIT", "Revenir au son de départ", Modifier.width(40.dp).fillMaxHeight()) {
-                etat.initialiser()
-                garder(false)
-            }
+            if (branchee != null) Bouton("DÉBRANCHER", "Débrancher", Modifier.width(112.dp).fillMaxHeight(), actif = true) { etat.debrancher(branchee) }
+            else Affichage(etat, presets, Modifier.width(112.dp).fillMaxHeight())
+            Bouton("SONS", "Choisir ou garder un son", Modifier.width(42.dp).fillMaxHeight()) { fenetre = Fenetre.LISTE }
+            BoutonRec(rec, Modifier.width(42.dp).fillMaxHeight())
         }
         Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { largeur = it.size.width }.horizontalScroll(defile)) {
             Row(
@@ -148,6 +155,12 @@ fun Instrument(etat: Etat, note: (Int, Boolean) -> Unit, maintenir: (Boolean) ->
             }
             Clavier(octave, note, Modifier.weight(1f).fillMaxHeight())
         }
+    }
+    when {
+        fenetre == Fenetre.LISTE -> PanneauPresets(presets, charger = { presets.charger(it); if (it === Presets.usine[0]) garder(false) }, sauver = { fenetre = Fenetre.ENREGISTRER }) { fenetre = Fenetre.AUCUNE }
+        fenetre == Fenetre.ENREGISTRER -> PanneauEnregistrer(presets) { fenetre = Fenetre.AUCUNE }
+        rec.message != null -> PanneauRec(rec)
+    }
     }
 }
 
@@ -189,16 +202,30 @@ private fun Niveau(etat: Etat, r: Reglage, couleur: Color, modifier: Modifier) {
     ) { Texte(if (etat[r] < .005f) "NIVEAU 0 % : glisse pour monter" else "NIVEAU ${r.texte(etat[r])}", gras = true) }
 }
 
-/** Nom et valeur du dernier réglage touché. */
+/** Rond rouge : enregistrer. Pendant l'enregistrement : le temps, et toucher arrête. */
 @Composable
-private fun Affichage(etat: Etat, modifier: Modifier) {
+private fun BoutonRec(rec: VueRec, modifier: Modifier) = Box(
+    modifier.clip(RoundedCornerShape(6.dp)).background(if (rec.enCours) Color(0xFFB5452F) else Panneau).border(1.dp, Trait, RoundedCornerShape(6.dp))
+        .clickable { rec.basculer() }.semantics { contentDescription = "Enregistrer le son" },
+    contentAlignment = Alignment.Center,
+) {
+    if (rec.enCours) Texte("■ ${rec.secondes / 60}:${(rec.secondes % 60).toString().padStart(2, '0')}", taille = 10.sp, gras = true)
+    else Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFE5533C)))
+        Texte("REC", taille = 9.sp, gras = true)
+    }
+}
+
+/** Nom du son, ou nom et valeur du dernier réglage touché. */
+@Composable
+private fun Affichage(etat: Etat, presets: Presets, modifier: Modifier) {
     val r = etat.touche
     val p = etat.choisie
     Column(modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF0E1012)).padding(horizontal = 6.dp), verticalArrangement = Arrangement.Center) {
         if (p != null) {
             Texte(if (p is Entree) p.but else "Sortie ${(p as Sortie).court}", Modifier.fillMaxWidth(), Ambre, 9.sp)
             Texte(if (p is Entree) "→ touche une sortie" else "→ touche une entrée", Modifier.fillMaxWidth(), taille = 10.sp, gras = true)
-        } else if (r == null) Texte("Touche un curseur", Modifier.fillMaxWidth(), Gris, 10.sp)
+        } else if (r == null) Texte(presets.nom + if (presets.modifie) " *" else "", Modifier.fillMaxWidth(), taille = 10.sp, gras = true)
         else {
             val m = Module.entries.first { r in it.reglages }
             val nom = Entree.parReglage[r]?.takeIf { it.niveau == r }?.let { it.etiquette(etat.source(it)) } ?: r.nom

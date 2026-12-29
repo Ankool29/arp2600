@@ -18,6 +18,11 @@ public:
         return ouvrirFlux();
     }
 
+    int frequence() {
+        std::lock_guard<std::mutex> l(verrou);
+        return flux ? flux->getSampleRate() : 0;
+    }
+
     void fermer() {
         std::lock_guard<std::mutex> l(verrou);
         voulu = false;
@@ -148,7 +153,19 @@ JNI(void, arreter)(JNIEnv*, jobject) { gSortie.fermer(); }
 JNI(jboolean, micro)(JNIEnv*, jobject, jboolean oui) { return gSortie.micro(oui); }
 JNI(void, param)(JNIEnv*, jobject, jint i, jfloat x) { gMoteur.param(i, x); }
 JNI(void, cable)(JNIEnv*, jobject, jint entree, jint sortie) { gMoteur.cable(entree, sortie); }
-JNI(void, note)(JNIEnv*, jobject, jint n, jboolean enfoncee) { enfoncee ? gMoteur.clavier.enfoncer(n) : gMoteur.clavier.lacher(n); }
-JNI(void, maintenir)(JNIEnv*, jobject, jboolean oui) { gMoteur.clavier.maintenir(oui); }
-JNI(void, toutLacher)(JNIEnv*, jobject) { gMoteur.clavier.tout(); }
+// Écran et clavier MIDI jouent depuis deux fils : un verrou entre eux, jamais avec le fil audio.
+std::mutex gClavier;
+JNI(void, note)(JNIEnv*, jobject, jint n, jboolean enfoncee) { std::lock_guard<std::mutex> l(gClavier); enfoncee ? gMoteur.clavier.enfoncer(n) : gMoteur.clavier.lacher(n); }
+JNI(void, maintenir)(JNIEnv*, jobject, jboolean oui) { std::lock_guard<std::mutex> l(gClavier); gMoteur.clavier.maintenir(oui); }
+JNI(void, toutLacher)(JNIEnv*, jobject) { std::lock_guard<std::mutex> l(gClavier); gMoteur.clavier.tout(); }
+JNI(void, molette)(JNIEnv*, jobject, jfloat demiTons) { gMoteur.molette(demiTons); }
+JNI(jint, frequence)(JNIEnv*, jobject) { return gSortie.frequence(); }
+JNI(void, enregistrer)(JNIEnv*, jobject, jboolean oui) { gMoteur.enregistrer(oui); }
+JNI(jboolean, aDeborde)(JNIEnv*, jobject) { return gMoteur.aDeborde(); }
+JNI(jint, lireEnregistrement)(JNIEnv* env, jobject, jfloatArray t) {
+    float b[4096];
+    const int n = gMoteur.lireEnregistrement(b, std::min<int>(4096, env->GetArrayLength(t)));
+    env->SetFloatArrayRegion(t, 0, n, b);
+    return n;
+}
 }

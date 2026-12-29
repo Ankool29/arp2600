@@ -4,12 +4,21 @@
 #include <random>
 #include <vector>
 #include "moteur.h"
+#include <string>
+#if __has_include("presets.inc")
+#define PRESETS
+struct PresetUsine { const char* nom; std::vector<std::pair<int, float>> v; std::vector<std::pair<int, int>> c; };
+namespace a26 {
+#include "presets.inc"
+}
+#endif
 using namespace a26;
 static int rates = 0;
 #define VERIF(c, ...) do { const bool ok_ = (c); std::printf(ok_ ? "ok   " : "RATE "); std::printf(__VA_ARGS__); std::puts(""); if (!ok_) ++rates; } while (0)
 constexpr float FS = 48000.f;
 using V = std::vector<float>;
-static std::unique_ptr<Moteur> neuf() { return std::unique_ptr<Moteur>(new Moteur); }
+static void rendreRien(Moteur& m) { float x[4800]; m.rendreMono(x, 4800, FS); }
+static std::unique_ptr<Moteur> neuf() { std::unique_ptr<Moteur> m(new Moteur); m->param(ANALOG, 0); rendreRien(*m); return m; }
 static V rendre(Moteur& m, float s) { V x((size_t)(s * FS)); m.rendreMono(x.data(), (int)x.size(), FS); return x; }
 static float eff(const V& x) { double s = 0; for (float a : x) s += a * a; return (float)std::sqrt(s / x.size()); }
 /** Amplitude d'une fréquence (Goertzel, fenêtre de Hann). */
@@ -81,6 +90,14 @@ int main() {
       auto aigu = [&](float t) { m->param(F_TYPE, t); rendre(*m, .5f); V x = rendre(*m, 2); V h; for (size_t i = 1; i < x.size(); ++i) h.push_back(x[i] - x[i - 1]); return eff(h); }; m->clavier.enfoncer(96); const float a = aigu(0), b = aigu(1); VERIF(b < a * .8f, "4072 plus sombre, filtre ouvert : %.0f dB d'aigus", db(b / a)); }
     for (double hz : {100., 1000., 5000.}) { auto m = neuf(); seul(*m, F_V1); m->param(F_V1, 0); m->param(F_TYPE, 1); m->param(F_RES, 1); m->param(F_FREQ, fr(hz)); rendre(*m, 1); const double f = hauteur(rendre(*m, 1)); float c = 0; for (int i = 0; i < 4000; ++i) { float y; m->rendreMono(&y, 1, FS); c = std::max(c, std::fabs(m->prise(S_VCF))); }
       VERIF(std::fabs(1200 * std::log2(f / hz)) < 60 && c > 3, "4072, auto-oscillation a %.0f Hz : %.1f Hz, %.1f V", hz, f, c); }
+    { auto m = neuf(); m->param(ANALOG, 1); seul(*m, F_V3); m->param(V3_FREQ, fr(1000)); m->clavier.enfoncer(60); rendre(*m, 1); double bas = 1e9, haut = 0; for (int i = 0; i < 30; ++i) { const double f = hauteur(rendre(*m, .5f)); bas = std::min(bas, f); haut = std::max(haut, f); } const double ct = 1200 * std::log2(haut / bas); VERIF(ct > 2 && ct < 40, "ANALOG a fond : derive de %.0f cents en 15 s", ct);
+      auto k = neuf(); k->param(ANALOG, 1); rendre(*k, 1); const float a = eff(rendre(*k, 1)); k->param(ANALOG, .3f); rendre(*k, 1); const float b = eff(rendre(*k, 1)); VERIF(db(a) > -90 && db(a) < -50 && db(b) < -78, "fond sonore : %.0f dB a fond, %.0f dB au depart", db(a), db(b)); }
+    { auto m = neuf(); seul(*m, F_V3); m->param(V3_FREQ, fr(1000)); m->clavier.enfoncer(60); rendre(*m, .3f); m->molette(2); rendre(*m, .3f); const double f = hauteur(rendre(*m, .5f)); VERIF(std::fabs(1200 * std::log2(f / 1000) - 200) < 2, "molette de hauteur : %.1f Hz", f); }
+    { auto m = neuf(); m->clavier.enfoncer(60); V st(9600), l(9600); m->enregistrer(true); m->rendre(st.data(), 4800, FS); int n = m->lireEnregistrement(l.data(), 9600); bool ok = n == 9600 && l == st && !m->aDeborde(); V gros(2 * 48000 * 2); m->rendre(gros.data(), 96000, FS); VERIF(ok && m->aDeborde(), "enregistrement : %d valeurs relues, debordement signale", n); }
+#ifdef PRESETS
+    for (const PresetUsine& u : presetsUsine) { auto m = neuf(); m->param(ANALOG, .3f); for (auto& v : u.v) m->param(v.first, v.second); for (auto& c : u.c) m->cable(c.first, c.second); rendre(*m, .3f); m->clavier.enfoncer(60); V st(4 * 96000); m->rendre(st.data(), 4 * 48000, FS); float c = 0; for (float a : st) c = std::max(c, std::fabs(a)); const float e = eff(st); m->clavier.lacher(60); rendre(*m, 4); const float f = eff(rendre(*m, 1)); const bool seul_ = std::string(u.nom).find("seul") != std::string::npos;
+      VERIF(c > .12f && e > .002f && e < .45f && c < .99f && (f > .003f) == seul_, "preset %-22s niveau %.3f, crete %.2f, apres relachement %.4f", u.nom, e, c, f); }
+#endif
     { std::mt19937 h(1); auto m = neuf(); bool ok = true; float c = 0; for (int t = 0; t < 1500 && ok; ++t) { for (int i = 0; i < 12; ++i) m->param(h() % NB, (h() % 5) * .25f); m->cable(h() % NB_ENTREES, (int)(h() % (NB_SORTIES + 1)) - 1); h() % 2 ? m->clavier.enfoncer(h() % 128) : m->clavier.lacher(h() % 128); for (float a : rendre(*m, .02f)) { ok &= std::isfinite(a); c = std::max(c, std::fabs(a)); } }
       VERIF(ok && c <= 1.05f, "1500 reglages et cables au hasard : stable, crete %.2f", c); }
     { auto m = neuf(); m->clavier.enfoncer(60); auto t = std::chrono::steady_clock::now(); rendre(*m, 20); const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); VERIF(s < 4, "charge : %.1f %% d'un coeur de cette machine", s / 20 * 100); }

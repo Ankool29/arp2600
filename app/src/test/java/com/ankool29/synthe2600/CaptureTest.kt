@@ -8,6 +8,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ankool29.synthe2600.modele.Entree
@@ -73,6 +74,7 @@ class CaptureTest {
         ecran.onNodeWithContentDescription("Clavier").performTouchInput { down(Offset(5f, height * .9f)) }
         capturer("3-fin")
         ecran.onNodeWithContentDescription("Clavier").performTouchInput { up() }
+        ecran.onNodeWithContentDescription("Choisir ou garder un son").performClick()
         ecran.onNodeWithContentDescription("Revenir au son de départ").performClick()
         assertEquals(Reglage.F_FREQ.depart, etat[Reglage.F_FREQ])
         assertEquals(0f, etat[Reglage.V1_LF])
@@ -128,6 +130,7 @@ class CaptureTest {
         capturer("10-micro")
         ecran.onNodeWithContentDescription("Aller à MIXER").performClick()
         capturer("11-mixer")
+        ecran.onNodeWithContentDescription("Choisir ou garder un son").performClick()
         ecran.onNodeWithContentDescription("Revenir au son de départ").performClick()
         assertEquals(listOf(true, false), micro)
         // Chaque prise a sa place, dans l'écran et sans chevauchement
@@ -135,5 +138,39 @@ class CaptureTest {
         assertEquals(Entree.entries.size + Sortie.entries.size, p.prises.size)
         assertTrue(p.pas / 3 > 39)
         for ((prise, o) in p.prises) assertEquals(prise, p.priseSous(o))
+    }
+
+    @Test fun sonsEtRec() {
+        val etat = Etat(null, { _, _ -> })
+        val presets = Presets(File("build/tmp-presets").apply { deleteRecursively(); mkdirs() }, etat, null)
+        val rec = VueRec()
+        var appuis = 0
+        rec.basculer = { appuis++ }
+        ecran.setContent { Instrument(etat, { _, _ -> }, {}, presets, rec) }
+        etat[Reglage.F_FREQ] = .77f
+        fun liste() = ecran.onNodeWithContentDescription("Choisir ou garder un son").performClick()
+        liste()
+        capturer("12-sons")
+        ecran.onNodeWithText("Vent (seul)").performClick()
+        assertEquals(Sortie.SH, etat.cables[Entree.LAG])
+        assertTrue(!presets.modifie)
+        liste()
+        ecran.onNodeWithContentDescription("Reprendre le son d'avant").performClick()
+        assertEquals(.77f, etat[Reglage.F_FREQ])
+        assertEquals(0, etat.cables.size)
+        liste()
+        ecran.onNodeWithContentDescription("Garder ce son").performClick()
+        capturer("13-garder")
+        ecran.onNodeWithText("Enregistrer").performClick()
+        assertEquals("Mon son 1", presets.miens.single().nom)
+        ecran.onNodeWithContentDescription("Enregistrer le son").performClick()
+        assertEquals(1, appuis)
+        rec.enCours = true
+        rec.secondes = 75
+        capturer("14-rec")
+        rec.enCours = false
+        rec.peutEnvoyer = true
+        rec.message = "Musique / 2600 / 2600 2026-12-29.wav"
+        capturer("15-rec-fini")
     }
 }

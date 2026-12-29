@@ -134,6 +134,24 @@ public:
     /** Branche la sortie [s] dans l'entrée [e] ; s < 0 : câble retiré, la liaison d'usine revient. */
     void cable(int e, int s) { if (e >= 0 && e < NB_ENTREES && s < NB_SORTIES) source[e].store((uint8_t)(s < 0 ? usine()[e] : s | CABLE), std::memory_order_relaxed); }
 
+    /** Molette de hauteur du clavier MIDI, en demi-tons. */
+    void molette(float demiTons) { pliage.store(demiTons / 12.f, std::memory_order_relaxed); }
+
+    /** Enregistrement : le fil audio remplit une file stéréo, l'interface la vide régulièrement. */
+    void enregistrer(bool oui) {
+        if (oui) lu.store(ecrit.load());
+        debordement.store(false);
+        enregistre.store(oui);
+    }
+    bool aDeborde() const { return debordement.load(); }
+    int lireEnregistrement(float* t, int n) {
+        const uint32_t l = lu.load(std::memory_order_relaxed), e = ecrit.load(std::memory_order_acquire);
+        const int k = (int)std::min<uint32_t>(e - l, (uint32_t)n) & ~1;
+        for (int i = 0; i < k; ++i) t[i] = file[(l + i) & (FILE_REC - 1)];
+        lu.store(l + k, std::memory_order_release);
+        return k;
+    }
+
     // --- Fil audio ---
     void rendreMono(float* g, int n, float freq) {
         if (freq != fs) preparer(freq);
@@ -149,6 +167,8 @@ public:
     void rendre(float* stereo, int n, float freq, const float* mic = nullptr) {
         if (freq != fs) preparer(freq);
         float t[BLOC], d[BLOC];
+        const float* debut = stereo;
+        const uint32_t total = 2u * (uint32_t)n;
         while (n > 0) {
             const int k = std::min(n, BLOC);
             bloc(t, d, k, mic);
@@ -156,6 +176,14 @@ public:
             for (int i = 0; i < k; ++i) { stereo[2 * i] = t[i]; stereo[2 * i + 1] = d[i]; }
             stereo += 2 * k;
             n -= k;
+        }
+        if (enregistre.load()) {
+            const uint32_t e = ecrit.load(std::memory_order_relaxed);
+            if (e - lu.load(std::memory_order_acquire) + total > FILE_REC) debordement.store(true);
+            else {
+                for (uint32_t i = 0; i < total; ++i) file[(e + i) & (FILE_REC - 1)] = debut[i];
+                ecrit.store(e + total, std::memory_order_release);
+            }
         }
     }
     /** Dernière tension d'une prise, pour les tests. */
@@ -186,12 +214,25 @@ private:
             base[i] = (lf ? -5.05889f + 9.96578f * p[F[i]] : 3.321928f + 10.f * p[F[i]]) + (p[F[i] + 1] - .5f) * .5f;
             if (lf && brut[K[i]] == S_KBD) src[K[i]] = S_RIEN;
         }
+        // ANALOG : chaque circuit dérive lentement, et suit le clavier avec sa petite erreur
+        const float an = p[ANALOG];
+        pas += BLOC;
+        if (pas > (int)(1.1f * fs)) {
+            pas = 0;
+            for (float& v : vise) { graine2 = graine2 * 1664525u + 1013904223u; v = (float)(int32_t)graine2 * (1.f / 2147483648.f); }
+        }
+        const float lent = (float)BLOC / (1.6f * fs);
+        for (int i = 0; i < 4; ++i) derive[i] += (vise[i] - derive[i]) * lent;
+        static const float ERREUR[3] = {.0022f, -.0016f, .0009f};
+        for (int i = 0; i < 3; ++i) base[i] += an * (derive[i] * .014f + kbd * ERREUR[i]);
+        fuite = an * an * .0005f;      // les oscillateurs passent un peu à travers le VCA fermé
+        souffle = an * an * .006f;
         for (int i = 0; i < NB; ++i) q[i] = carre(p[i]);  // course des atténuateurs, plus fine en bas
         // ADSR vers la hauteur : 10 octaves à fond, comme la machine, mais moins d'une octave à mi-course (sinon la note siffle)
         for (int e : {V1_ADSR, V2_ADSR, V3_ADSR}) q[e] *= q[e];
         for (int e : {V1_SH, V1_ADSR, V1_FM, V2_SH, V2_ADSR, V2_FM, V3_NOISE, V3_ADSR, V3_FM, F_RING, F_V1, F_V2, F_V3, F_NOISE, F_ADSR, F_LFO, A_VCF, A_RING, M_VCF, M_VCA, R_V1, R_V2, N_LEVEL, SH_LEVEL})
             if (p[e] < .002f && cible[e].load(std::memory_order_relaxed) == 0.f) q[e] = 0.f;
-        baseF = 3.321928f + 10.f * p[F_FREQ] + (p[F_FINE] - .5f) * .5f;
+        baseF = 3.321928f + 10.f * p[F_FREQ] + (p[F_FINE] - .5f) * .5f + an * derive[3] * .05f;
         tardif = cible[F_TYPE].load(std::memory_order_relaxed) > .5f;
         // 4072 : la résonance reste discrète jusqu'en haut de course, où elle part d'un coup
         resonance = 4.6f * (tardif ? std::pow(p[F_RES], 1.7f) : p[F_RES]);
@@ -219,6 +260,7 @@ private:
         const uint32_t e = clavier.etat();
         const uint32_t coups = e >> 9;
         noteV = ((float)(e & 255) - 60.f) / 12.f;
+        plie = pliage.load(std::memory_order_relaxed);
         porteKbd = (e & 256) != 0;
         frappe = coups != coupsVus;
         coupsVus = coups;
@@ -268,10 +310,12 @@ private:
         suivi2 += (suivi1 - suivi2) * kSuivi;
         o[S_ENVF] = std::min(10.f, suivi2);
         kbd += (noteV - kbd) * glisse;
-        o[S_KBD] = kbd;
+        kbdBend += (plie - kbdBend) * .01f;
+        o[S_KBD] = kbd + kbdBend;
         graine = graine * 1664525u + 1013904223u;
         const float blanc = (float)(int32_t)graine * (1.f / 2147483648.f);
         rose += (blanc - rose) * kBruit;
+        bruitVca = blanc * souffle;
         o[S_NOISE] = std::min(10.f, std::max(-10.f, rose * gBruit * 1.7f));
         phClock += dtClock;
         const bool tour = phClock >= 1.f;
@@ -341,7 +385,7 @@ private:
         // VCA : AR en commande linéaire, ADSR en exponentiel (10 dB par volt)
         const float ex = in(E_A_ADSR) * p[A_ADSR];
         const float gain = std::min(1.5f, std::max(0.f, p[A_INIT] + in(E_A_AR) * p[A_AR] * .1f) + (ex > .01f ? exp2r((std::min(ex, 10.f) - 10.f) * 1.660964f) : 0.f));
-        o[S_VCA] = 12.f * tanhr((in(E_A_VCF) * q[A_VCF] - in(E_A_RING) * q[A_RING]) * gain * (1.f / 12.f));
+        o[S_VCA] = 12.f * tanhr((in(E_A_VCF) * q[A_VCF] - in(E_A_RING) * q[A_RING]) * (gain + fuite) * (1.f / 12.f)) + bruitVca;
 
         const float m = in(E_M_VCF) * q[M_VCF] + in(E_M_VCA) * q[M_VCA];
         o[S_MIX] = m;
@@ -387,6 +431,14 @@ private:
     float micro = 0.f, dcMic = 0.f, hpMic = 0.f, gMic = 0.f, kSuivi = 0.f, suivi1 = 0.f, suivi2 = 0.f;
     float versRev = 0.f, dcRev = 0.f, hpRev = 0.f, lpRev1 = 0.f, lpRev2 = 0.f, panG = 1.f, panD = 1.f, limiteF = 35000.f;
     bool tardif = false;
+    float derive[4] = {}, vise[4] = {}, fuite = 0.f, souffle = 0.f, bruitVca = 0.f, plie = 0.f, kbdBend = 0.f;
+    uint32_t graine2 = 1971;
+    int pas = 1 << 30;
+    std::atomic<float> pliage{0.f};
+    static constexpr uint32_t FILE_REC = 1 << 17;  // plus d'une seconde en stéréo
+    float file[FILE_REC] = {};
+    std::atomic<uint32_t> ecrit{0}, lu{0};
+    std::atomic<bool> enregistre{false}, debordement{false};
     Vco v1, v2, v3;
     Enveloppe adsr, ar;
     float fs = 0.f, invSur = 0.f, hpDc = 0.f, dcF = 0.f, dcM = 0.f, dcA = 0.f, dcB = 0.f;
