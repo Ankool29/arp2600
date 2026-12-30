@@ -1,7 +1,7 @@
 # Synthe2600 pour MPC
 
 Synthé semi-modulaire monophonique pour MPC autonome (MPC OS 3.10.1 ou plus récent), même moteur que l'app Android.
-Cinq écrans de curseurs, puis CABLES : chaque entrée y choisit sa source dans une liste. Entre parenthèses : la liaison d'usine.
+Cinq écrans de curseurs, puis CABLES : chaque entrée y choisit sa source (glisser, ou deux touches pour la liste) et montre son niveau : à 0 %, le câble ne s'entend pas. Entre parenthèses : la liaison d'usine.
 
 ## Installation
 1. Copier le dossier `Ankool29 - VST - Synthe2600` dans un dossier `VST2 Plugins` à la racine d'une carte SD ou d'une clé USB.

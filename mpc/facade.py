@@ -244,24 +244,50 @@ for k, t in enumerate(["Ces modules ne s'entendent qu'une fois câblés : écran
                        "Follower : suit le volume du son branché sur son entrée (IN)."]):
     texte(df, 640, 400 + 42 * k, t, 26, GRIS)
 
-# Câbles : seize cases par page, quatre colonnes de Q-Links. Toucher ouvre la liste des sources.
+# Câbles : seize cases par page, quatre colonnes de Q-Links. Glisser fait défiler les sources, deux touches ouvrent la liste.
+# Sous la source, le niveau de l'entrée : à zéro, le câble ne s'entend pas.
 TEINTE = dict(VCO1="ambre", VCO2="ambre", VCO3="ambre", VCF="cyan", VCA="corail", RING="violet", SH="violet", AR="vert", MIXER="clair", REVERB="clair", PREAMP="violet")
 GRILLES = [["V1_KBD", "V1_SH", "V1_ADSR", "V1_FM", "V2_KBD", "V2_SH", "V2_ADSR", "V2_FM", "V2_PWM", "R_V1", "R_V2", None, "V3_KBD", "V3_NOISE", "V3_ADSR", "V3_FM"],
            ["F_RING", "F_V1", "F_V2", "F_V3", "F_NOISE", "F_KBD", "F_ADSR", "F_LFO", "A_VCF", "A_RING", "A_AR", "A_ADSR", "GATE", "SH", "CLOCK", "LAG"],
            ["M_VCF", "M_VCA", "PAN", "REVERB", "VP1", "VP2", "VP3", "VP4", "VP5", "VP6", "ENVF", None, "SWA", "SWB", "SWC", "DEBRANCHER TOUT"]]
 assert sorted(e for g in GRILLES for e in g if e in E) == sorted(E)
 lc, hc = 308, 146
+DOSE = {e: v["sous"] for e, v in E.items() if not v["nom"]}  # curseur qui dose l'entrée
 gros = valeur(32.0)
-definitions["cable"] = composant([Q, ("Mouse Down", "Show Overlay", "menu overlay"), ("Enter Pressed", "Show Overlay", "menu overlay")],
-                                 [cadre_focus(lc, hc), entree("source", "Label", gros, (0, 62, lc, 64))])
+HS, HN = 92, 48  # hauteurs de la partie source et de la barre de niveau
+LN = lc - 16
+Image.new("RGBA", (lc, HS * 2)).save(os.path.join(skins, "glisser.png"))
+n_niv = 101
+bande = Image.new("RGBA", (LN, HN * n_niv))
+for i in range(n_niv):
+    im = Image.new("RGBA", (LN * S, HN * S))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, LN * S - 1, HN * S - 1], 8 * S, fill=(44, 48, 54))
+    if i:
+        d.rounded_rectangle([0, 0, max(16 * S, LN * S * i / (n_niv - 1)) - 1, HN * S - 1], 8 * S, fill=(58, 104, 118))
+    bande.paste(im.resize((LN, HN), Image.LANCZOS), (0, i * HN))
+bande.save(os.path.join(skins, "niveau.png"), optimize=True)
+
+
+def glissiere(image, n, sens, r):
+    return entree("glisser", "Knob", {"version": 3, "knobType": "FilmStrip", "filmStrip": image, "numFrames": n,
+                                      "invert": False, "dragOrientation": sens, "handleName": "Data"}, r)
+
+
+definitions["cable"] = composant([Q, ("Double Click", "Show Overlay", "menu overlay"), ("Enter Pressed", "Show Overlay", "menu overlay")],
+                                 [cadre_focus(lc, HS), entree("source", "Label", gros, (0, 44, lc, 50)), glissiere("glisser.png", 2, "Vertical", (0, 0, lc, HS))])
+definitions["niveau"] = composant([("Double Click", "Show Overlay", "knob overlay"), ("Enter Pressed", "Show Overlay", "knob overlay")],
+                                  [glissiere("niveau.png", n_niv, "Horizontal", (0, 0, LN, HN)), entree("valeur", "Label", valeur(24.0), (0, 0, LN, HN)), cadre_focus(LN, HN)])
 definitions["debrancher"] = composant([("Mouse Down", "Toggle Switch", "")], [cadre_focus(lc, hc)])
 for n, g in enumerate(GRILLES):
     noms = [E[e]["param"] if e in E else e for e in g]
     nouvel_ecran("CABLES %d" % (n + 1), [noms[k:k + 4] for k in range(0, 16, 4)], 5, n)
     for k, e in enumerate(g):
-        if e is None:
-            continue
         x, y = 8 + (k // 4) * 319, 8 + (k % 4) * 155
+        if e is None:
+            for j, t in enumerate(["Glisser : changer la source", "Deux touches : liste", "Barre : niveau de l'entrée", "(à 0 %, on n'entend rien)"]):
+                texte(df, x + lc / 2, y + 22 + 34 * j, t, 23, GRIS)
+            continue
         r_ = [x * S, y * S, (x + lc) * S, (y + hc) * S]
         if e not in E:
             df.rounded_rectangle(r_, 12 * S, fill=(181, 69, 47))
@@ -270,8 +296,12 @@ for n, g in enumerate(GRILLES):
             continue
         coul = COULEURS[TEINTE.get(E[e]["module"], "bleu")]
         df.rounded_rectangle(r_, 12 * S, fill=(18, 20, 23), outline=tuple(int(v * .6) for v in coul), width=int(1.6 * S))
-        texte(df, x + lc / 2, y + 34, E[e]["titre"], 27, coul, True)
-        poser(E[e]["param"], "cable", (x, y, lc, hc))
+        texte(df, x + lc / 2, y + 24, E[e]["titre"], 26, coul, True)
+        poser(E[e]["param"], "cable", (x, y, lc, HS))
+        if e in DOSE:
+            poser(R[DOSE[e]]["param"], "niveau", (x + 8, y + HS + 2, LN, HN))
+        else:
+            texte(df, x + lc / 2, y + HS + 24, "toujours à fond", 21, GRIS)
 
 
 def englober(zones, noms):
