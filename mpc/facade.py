@@ -244,7 +244,8 @@ for k, t in enumerate(["Ces modules ne s'entendent qu'une fois câblés : écran
                        "Follower : suit le volume du son branché sur son entrée (IN)."]):
     texte(df, 640, 400 + 42 * k, t, 26, GRIS)
 
-# Câbles : seize cases par page, quatre colonnes de Q-Links. Glisser fait défiler les sources, deux touches ouvrent la liste.
+# Câbles : seize cases par page, quatre colonnes de Q-Links. Glisser fait défiler les sources, deux touches ouvrent le grand bouton.
+# Pas de MenuOverlay : sur une vraie One+, sa liste s'ouvrait vide.
 # Sous la source, le niveau de l'entrée : à zéro, le câble ne s'entend pas.
 TEINTE = dict(VCO1="ambre", VCO2="ambre", VCO3="ambre", VCF="cyan", VCA="corail", RING="violet", SH="violet", AR="vert", MIXER="clair", REVERB="clair", PREAMP="violet")
 GRILLES = [["V1_KBD", "V1_SH", "V1_ADSR", "V1_FM", "V2_KBD", "V2_SH", "V2_ADSR", "V2_FM", "V2_PWM", "R_V1", "R_V2", None, "V3_KBD", "V3_NOISE", "V3_ADSR", "V3_FM"],
@@ -274,7 +275,7 @@ def glissiere(image, n, sens, r):
                                       "invert": False, "dragOrientation": sens, "handleName": "Data"}, r)
 
 
-definitions["cable"] = composant([Q, ("Double Click", "Show Overlay", "menu overlay"), ("Enter Pressed", "Show Overlay", "menu overlay")],
+definitions["cable"] = composant([Q, ("Double Click", "Show Overlay", "knob overlay"), ("Enter Pressed", "Show Overlay", "knob overlay")],
                                  [cadre_focus(lc, HS), entree("source", "Label", gros, (0, 44, lc, 50)), glissiere("glisser.png", 2, "Vertical", (0, 0, lc, HS))])
 definitions["niveau"] = composant([("Double Click", "Show Overlay", "knob overlay"), ("Enter Pressed", "Show Overlay", "knob overlay")],
                                   [glissiere("niveau.png", n_niv, "Horizontal", (0, 0, LN, HN)), entree("valeur", "Label", valeur(24.0), (0, 0, LN, HN)), cadre_focus(LN, HN)])
@@ -285,7 +286,7 @@ for n, g in enumerate(GRILLES):
     for k, e in enumerate(g):
         x, y = 8 + (k // 4) * 319, 8 + (k % 4) * 155
         if e is None:
-            for j, t in enumerate(["Glisser : changer la source", "Deux touches : liste", "Barre : niveau de l'entrée", "(à 0 %, on n'entend rien)"]):
+            for j, t in enumerate(["Glisser : changer la source", "Deux touches : en grand", "Barre : niveau de l'entrée", "(à 0 %, on n'entend rien)"]):
                 texte(df, x + lc / 2, y + 22 + 34 * j, t, 23, GRIS)
             continue
         r_ = [x * S, y * S, (x + lc) * S, (y + hc) * S]
@@ -326,7 +327,7 @@ def ecrire(o):
 
 brut = dict(json.load(open(os.path.join(genere, "TUI.json"), encoding="utf8"), object_pairs_hook=Paires))
 page = dict(brut["pageData"])
-fenetres = [d for d in dict(page["componentDefinitions"])["localComponentDefinitions"] if "overlay" in dict(d)["key"]]
+fenetres = [d for d in dict(page["componentDefinitions"])["localComponentDefinitions"] if "overlay" in dict(d)["key"] and dict(d)["key"] != "menu overlay"]
 assert any(dict(d)["key"] == "knob overlay" for d in fenetres)
 tabs = []
 for i, e in enumerate(ecrans):

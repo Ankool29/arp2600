@@ -11,7 +11,8 @@
    MIDI : notes, molette de hauteur (2 demi-tons), pédale. Pas d'horloge ni de molette de modulation.
 6. Plugin MPC One+ (écrit, à tester sur la MPC). Cinq écrans de curseurs et trois de câbles (F6, plusieurs appuis).
    Leçons de Lyra9 suivies : plusieurs écrans aérés, bandes d'images à la taille exacte, jamais `"image": ""` dans un widget Image.
-   30/12/2026 : « les câbles ne fonctionnent pas ». Le moteur les appliquait ; ajout du niveau dans chaque case, et liste par deux touches au lieu d'une (cause exacte à confirmer par l'utilisateur).
+   30/12/2026 : « les câbles ne fonctionnent pas ». Le moteur les appliquait ; ajout du niveau dans chaque case.
+   Cause donnée par l'utilisateur : la liste (`MenuOverlay` du SDK) s'ouvrait vide sur la One+, raison inconnue. Remplacée par le glissé dans la case et `knob overlay`. Ne plus utiliser `MenuOverlay`.
    Pas de micro. Charge réelle sur la One+ inconnue : si le son craque, baisser d'abord la réverbe à zéro, puis envisager un moteur plus léger.
 
 ## Faits retenus (manuel Korg 2600 M, manuel de service ARP, étude KTH 2023 sur un clone Behringer)
